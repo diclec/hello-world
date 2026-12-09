@@ -119,6 +119,22 @@ const server=http.createServer(async(req,res)=>{
  if(kind==='tasks'&&id&&req.method==='DELETE'){schedule.remove(actor,id,input);return send(200,{ok:true});}
  if(req.method==='POST'||req.method==='PATCH'){
  const old=id&&get(id);if(id&&(!old||!all(kind).some(r=>r.id===id)))return send(404,{error:'Record not found'});
+ let assignmentTargets;
+ if(kind==='resources'&&Object.hasOwn(input,'assignments')){
+  if(id||req.method!=='POST'||!input.sourceResourceId||!Array.isArray(input.assignments)||!input.assignments.length||input.assignments.some(target=>!target||typeof target.projectId!=='string'||!target.projectId||typeof target.workstreamId!=='string'))return send(400,{error:'Select projects for this resource'});
+  assignmentTargets=[...new Map(input.assignments.map(target=>[target.projectId,{projectId:target.projectId,workstreamId:target.workstreamId}])).values()];
+  const projects=new Map(all('projects').map(project=>[project.id,project]));
+  const workstreams=new Map(all('workstreams').map(stream=>[stream.id,stream.projectId]));
+  for(const target of assignmentTargets){
+   auth.authorizeWrite(actor,kind,null,target);
+   if(!projects.has(target.projectId))return send(404,{error:'Project not found'});
+   if(projects.get(target.projectId).status==='Closed')return send(409,{error:'Closed projects are read-only'});
+   if(target.workstreamId&&workstreams.get(target.workstreamId)!==target.projectId)return send(400,{error:'Workstream must belong to the project'});
+  }
+  Object.assign(input,assignmentTargets[0]);
+  delete input.assignments;
+ }
+
  auth.authorizeWrite(actor,kind,old,input);
  if(old&&old.revision!==input.revision)return send(409,{error:'This record changed. Refresh and try again.'});
  if(kind==='workstreams'&&old&&input.projectId&&old.projectId!==input.projectId)return send(400,{error:'Workstreams cannot move between projects'});
@@ -205,6 +221,19 @@ const server=http.createServer(async(req,res)=>{
  }
  if(r.due&&!/^\d{4}-\d{2}-\d{2}$/.test(r.due))return send(400,{error:'Use a valid due date'});
  if(kind==='tasks')return send(old?200:201,schedule.save(actor,input,old,r));
+ if(assignmentTargets){
+ const created=auth.transaction(()=>{
+  const existing=all('resources').filter(record=>(record.resourceId||record.id)===r.resourceId);
+  return assignmentTargets.filter(target=>!existing.some(record=>record.projectId===target.projectId&&(record.workstreamId||'')===target.workstreamId)).map(target=>{
+   const assignment={...r,...target,id:randomUUID()};
+   put(kind,assignment);
+   auth.audit(actor,'resources.created',assignment.id,{projectId:assignment.projectId,revision:assignment.revision});
+   return assignment;
+  });
+ });
+ return send(201,{created:created.length,skipped:assignmentTargets.length-created.length});
+ }
+
  auth.transaction(()=>{put(kind,r);if(kind==='projects'&&!old){auth.grantCreator(actor,r.id);addResourceWorkstreams(r);}auth.audit(actor,kind+(old?'.updated':'.created'),r.id,{projectId:kind==='projects'?r.id:r.projectId,revision:r.revision});});return send(old?200:201,r);
  }
  return send(405,{error:'Method not allowed'});

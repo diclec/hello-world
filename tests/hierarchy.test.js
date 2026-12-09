@@ -205,3 +205,20 @@ test('resources can be created before assignment and reused without changing the
  assert.equal((await req('resources/'+assignment.data.id,'DELETE',{revision:assignment.data.revision},manager)).status,200);
  assert.deepEqual((await req('resourceCatalog/'+created.data.id)).data,created.data);
 });
+
+test('bulk resource assignments validate every project, save atomically, and skip existing assignments',async()=>{
+ const catalog=(await req('resourceCatalog','POST',{name:'Bulk resource'})).data;
+ const streams=(await req('workspace')).data.workstreams;
+ const first={projectId:project.id,workstreamId:streams.find(w=>w.projectId===project.id&&w.name==='LVC').id};
+ const second={projectId:hiddenProject.id,workstreamId:streams.find(w=>w.projectId===hiddenProject.id&&w.name==='LVC').id};
+ const assign=(assignments,actor=admin)=>req('resources','POST',{sourceResourceId:catalog.id,assignments,allocatedHours:8},actor);
+ assert.equal((await assign([first,second],manager)).status,404);
+ assert.equal((await assign([first,{...second,workstreamId:first.workstreamId}])).status,400);
+ const assignments=async()=> (await req('workspace')).data.resources.filter(r=>r.resourceId===catalog.id);
+ assert.deepEqual(await assignments(),[]);
+ assert.deepEqual((await assign([first,second])).data,{created:2,skipped:0});
+ assert.deepEqual((await assign([first,second])).data,{created:0,skipped:2});
+ assert.deepEqual((await assignments()).map(({projectId,workstreamId,allocatedHours})=>({projectId,workstreamId,allocatedHours})),[
+  {...first,allocatedHours:8},{...second,allocatedHours:8}
+ ]);
+});

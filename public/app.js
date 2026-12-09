@@ -105,6 +105,9 @@ function existingResourceOptions(){
   return true;
  });
 }
+function selectedValues(select){
+ return [...select.selectedOptions].map(option=>option.value);
+}
 function assignExistingResource(){
  const resources=existingResourceOptions();
  if(!resources.length)return;
@@ -115,8 +118,17 @@ function assignExistingResource(){
  const workstreamSelect=formEl.querySelector('[name="workstreamId"]');
  const projectSelect=formEl.querySelector('[name="projectId"]');
  function selectPreferredWorkstream(){
-  const preferred=resources.find(resource=>resource.id===resourceSelect.value)?.workstreamName;
-  workstreamSelect.value=preferred?state.workstreams.find(stream=>stream.projectId===projectSelect.value&&stream.name.trim().toLowerCase()===preferred.toLowerCase())?.id||'':'';
+  const preferred=resources.find(resource=>resource.id===resourceSelect.value)?.workstreamName?.toLowerCase();
+  if(!projectSelect.multiple){
+   workstreamSelect.value=preferred?state.workstreams.find(stream=>stream.projectId===projectSelect.value&&stream.name.trim().toLowerCase()===preferred)?.id||'':'';
+   return;
+  }
+  const projectIds=selectedValues(projectSelect);
+  const byProject=Map.groupBy(state.workstreams,stream=>stream.projectId);
+  const common=(byProject.get(projectIds[0])||[]).filter(stream=>projectIds.every(id=>
+   byProject.get(id)?.some(candidate=>candidate.name.trim().toLowerCase()===stream.name.trim().toLowerCase())));
+  const choices=[...new Map(common.map(stream=>[stream.name.trim().toLowerCase(),{id:stream.name.trim().toLowerCase(),name:stream.name}])).values()];
+  workstreamSelect.innerHTML=options([{id:'',name:'No workstream'},...choices],choices.some(choice=>choice.id===preferred)?preferred:'');
  }
  resourceSelect.onchange=selectPreferredWorkstream;
  projectSelect.addEventListener('change',selectPreferredWorkstream);
@@ -124,35 +136,47 @@ function assignExistingResource(){
  formEl.querySelector('h2').textContent='Assign resource';
  formEl.querySelector('[type="submit"]').textContent='Assign resource';
 }
-function bindResourceProjectScope(dialog,projects,initialProjectId){
+function bindResourceProjectScope(dialog,projects,initialProjectId,multiple){
  const portfolio=dialog.querySelector('#resource-portfolio');
  const program=dialog.querySelector('#resource-program');
  const project=dialog.querySelector('[name="projectId"]');
  const initial=projects.find(item=>item.id===initialProjectId);
- portfolio.value=initial?(initial.portfolioId||'unassigned'):'';
- function updateProjects(projectId=''){
-  const matching=projects.filter(item=>
-   (!portfolio.value||(portfolio.value==='unassigned'?!item.portfolioId:item.portfolioId===portfolio.value))&&
-   (!program.value||(program.value==='direct'?!item.programId:item.programId===program.value)));
-  project.innerHTML=options([{id:'',name:matching.length?'Select a project':'No matching projects'},...matching],projectId);
+ for(const select of [portfolio,program,project]){
+  select.multiple=multiple;
+  if(multiple){
+   select.size=4;
+   select.setAttribute('aria-describedby','resource-multi-help');
+  }
  }
- function updatePrograms(programId=''){
-  const matching=state.programs.filter(item=>!portfolio.value||item.portfolioId===portfolio.value);
-  program.innerHTML=options([{id:'',name:'All programs'},{id:'direct',name:'No program'},...matching],programId);
+ portfolio.value=initial?(initial.portfolioId||'unassigned'):'';
+ if(multiple)portfolio.querySelector('[value=""]').remove();
+ function updateProjects(projectIds=[]){
+  const portfolios=selectedValues(portfolio).filter(Boolean);
+  const programs=selectedValues(program).filter(Boolean);
+  const matching=projects.filter(item=>
+   (!portfolios.length||portfolios.includes(item.portfolioId||'unassigned'))&&
+   (!programs.length||programs.includes(item.programId||'direct')));
+  project.innerHTML=options(multiple?matching:[{id:'',name:matching.length?'Select a project':'No matching projects'},...matching],projectIds);
+ }
+ function updatePrograms(programIds=[]){
+  const portfolios=selectedValues(portfolio).filter(Boolean);
+  const matching=state.programs.filter(item=>!portfolios.length||portfolios.includes(item.portfolioId));
+  const choices=[{id:'direct',name:'No program'},...matching];
+  program.innerHTML=options(multiple?choices:[{id:'',name:'All programs'},...choices],programIds);
  }
  portfolio.onchange=()=>{
-  updatePrograms();
-  updateProjects();
+  updatePrograms(selectedValues(program));
+  updateProjects(selectedValues(project));
   project.dispatchEvent(new Event('change'));
  };
  program.onchange=()=>{
-  updateProjects();
+  updateProjects(selectedValues(project));
   project.dispatchEvent(new Event('change'));
  };
  project.required=true;
  project.setAttribute('aria-label','Project Name');
- updatePrograms(initial?.programId||'');
- updateProjects(initialProjectId);
+ updatePrograms(initial?.programId?[initial.programId]:[]);
+ updateProjects(initial?[initial.id]:[]);
 }
 
 function projectRegisterPanel(kind){if(kind==='resources'){const records=(state.resources||[]).filter(r=>r.projectId===selected);return `<section class="panel padded" aria-label="Resources register"><div class="section-heading"><h2>Resources <span class="count">${records.length}</span></h2>${identity.role!=='viewer'&&state.projects.find(p=>p.id===selected)?.status!=='Closed'? `<button class="primary" id="assign-existing-resource" ${!existingResourceOptions().length?'disabled':''}>Assign resource</button>`:''}</div><div class="table-scroll"><table class="workstream-record-table"><thead><tr>${['Project Name','Workstream Name','Resource Name','Roles and Responsibilities','Assignment Start Date','Assignment End Date'].map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${records.map(r=>`<tr><td>${esc(state.projects.find(p=>p.id===r.projectId)?.name||'—')}</td><td>${esc(state.workstreams.find(w=>w.id===r.workstreamId)?.name||'Unassigned')}</td><td><button class="text-button" data-project-record="${r.id}" data-kind="resources">${esc(r.name)}</button></td><td class="register-description">${esc(r.description||'—')}</td><td>${esc(r.assignmentStartDate||'—')}</td><td>${esc(r.assignmentEndDate??r.due??'—')}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">No resources yet.</td></tr>'}</tbody></table></div></section>`;}const labels={resources:['Resources','Resource'],transparencies:['Transparencies','Transparency'],escalations:['Escalations','Escalation']},[title,singular]=labels[kind],records=(state[kind]||[]).filter(r=>r.projectId===selected);return `<section class="panel padded" aria-label="${title} register"><div class="section-heading"><h2>${title} <span class="count">${records.length}</span></h2><button class="primary" data-create="${kind}">+${singular}</button></div><div class="table-scroll"><table class="workstream-record-table"><thead><tr><th>${['resources','resourceCatalog'].includes(kind)?'Resource Name':'Title'}</th><th>Details</th><th>Owner</th><th>Status</th><th>${kind==='resources'?'Assignment End':'Due Date'}</th></tr></thead><tbody>${records.map(r=>`<tr><td><button class="text-button" data-project-record="${r.id}" data-kind="${kind}">${esc(r.name)}</button></td><td class="register-description">${esc(r.description||'—')}</td><td>${esc(r.owner||'—')}</td><td>${badge(r.status)}</td><td>${esc(r.due||'—')}</td></tr>`).join('')||`<tr><td colspan="5" class="empty">No ${title.toLowerCase()} yet.</td></tr>`}</tbody></table></div></section>`;}
@@ -166,7 +190,7 @@ function raidPage(){return heading('SURFACE IT. OWN IT. RESOLVE IT.','RAID & Dec
 function reportsPage(){return heading('THE NUMBERS BEHIND THE NARRATIVE','Portfolio reporting','Live cost forecasts, progress, and exceptions across your portfolio.',`<button class="primary" id="export">↥ Export CSV</button>`)+`<section class="panel padded"><h2>Portfolio cost summary</h2><p>Totals are grouped by project currency. Forecast variance = forecast final cost − approved budget.</p>${[...new Set(scopedProjects().map(p=>p.currency))].map(c=>{const ps=scopedProjects().filter(p=>p.currency===c);return `<div class="financial-grid"><div><p>Currency</p><h1>${esc(c)}</h1></div><div><p>Approved budget</p><h1>${ps.reduce((s,p)=>s+p.budget,0).toLocaleString()}</h1></div><div><p>Forecast final cost</p><h1>${ps.reduce((s,p)=>s+p.forecast,0).toLocaleString()}</h1></div></div>`;}).join('')}</section><br><section class="panel">${projectTable(scopedProjects())}</section>`;}
 function futurePage(){return heading('A STRONG FOUNDATION FOR WHAT’S NEXT',esc(page),page==='Approvals'?'Governance with a clear trail of responsibility.':'Repeatable delivery, built on shared experience.')+`<section class="panel padded roadmap"><span class="roadmap-icon">${page==='Approvals'?'◇':'▧'}</span><h2>${page==='Approvals'?'Governance is the next increment':'Start with a proven structure'}</h2><p>${page==='Approvals'?'Versioned charters, evidence-based gates, all-approver decisions, and baseline change control are planned for Increment 2. No approval decisions are automated in this release.':'Create a project with the hospital network integration starter to get discovery, connectivity, testing, and cutover workstreams. Advanced governance templates follow in a later increment.'}</p><button class="primary" ${page==='Approvals'?'data-nav="Projects"':'data-create="projects"'}>${page==='Approvals'?'Explore projects':'Create a project'} →</button></section>`;}
 function formatDate(d){if(!d)return 'No date';const x=new Date(d+'T12:00:00');return Number.isNaN(+x)?esc(d):x.toLocaleDateString('en-US',{month:'short',day:'numeric'});}
-function options(values,current){return values.map(v=>`<option value="${esc(typeof v==='object'?v.id:v)}" ${(typeof v==='object'?v.id:v)===current?'selected':''}>${esc(typeof v==='object'?v.name:v)}</option>`).join('');}
+function options(values,current){return values.map(v=>`<option value="${esc(typeof v==='object'?v.id:v)}" ${(Array.isArray(current)?current.includes(typeof v==='object'?v.id:v):(typeof v==='object'?v.id:v)===current)?'selected':''}>${esc(typeof v==='object'?v.name:v)}</option>`).join('');}
 function field(label,name,value='',type='text',required=false){return `<label>${label}<input name="${name}" value="${esc(value)}" type="${type}" ${required?'required':''} ${type==='number'?'min="0" step="any"':''}></label>`;}
 function selectField(label,name,values,current){return `<label>${label}<select name="${name}">${options(values,current)}</select></label>`;}
 function form(kind,record,assignToProject=false){if(kind==='tasks')return scheduleTaskForm(record);const p=record||{};const title={projects:'project',tasks:'task',raid:'RAID record',workstreams:'workstream',changeOrders:'change order',statusUpdates:'status update',financialEntries:'financial record',resources:'resource',resourceCatalog:'resource',transparencies:'transparency',escalations:'escalation'}[kind];const projectId=p.projectId||selected||state.projects.find(project=>project.status!=='Closed')?.id||state.projects[0]?.id;const d=$('#modal');let fields=kind==='statusUpdates'?field('Report date','reportDate',record?statusReportDate(p):localDate(),'date',true):field(kind==='projects'?'Project name':kind==='workstreams'?'Workstream Name':['resources','resourceCatalog'].includes(kind)?'Resource Name':'Title','name',p.name,'text',true);
@@ -180,19 +204,26 @@ if(kind==='raid')fields+=`<div class="form-grid">${selectField('Record type','ty
 if(kind==='resourceCatalog')fields+=`${selectField('Workstream Name','workstreamName',[{id:'',name:'No workstream'},...state.resourceWorkstreamNames],p.workstreamName||'')}<label>Roles and Responsibilities<textarea name="description" rows="4">${esc(p.description)}</textarea></label>`;
 const resourceProjects=kind==='resources'?state.projects.filter(project=>project.status!=='Closed'||project.id===p.projectId):[];
 const resourceScope=kind==='resources'&&page==='Resources'&&!assignToProject;
-if(kind==='resources')fields=`${resourceScope?`<label>Portfolio Name<select id="resource-portfolio" aria-label="Portfolio Name">${options([{id:'',name:'All portfolios'},...state.portfolios,{id:'unassigned',name:'Unassigned'}],'')}</select></label><label>Program Name<select id="resource-program" aria-label="Program Name"></select></label>`:''}${assignToProject?`<input type="hidden" name="projectId" value="${esc(projectId)}">`:selectField('Project Name','projectId',resourceProjects,projectId)}${selectField('Workstream Name','workstreamId',[{id:'',name:'No workstream'},...state.workstreams.filter(w=>w.projectId===projectId)],p.workstreamId||'')}${field('Resource Name','name',p.name,'text',true)}<label>Roles and Responsibilities<textarea name="description" rows="4">${esc(p.description)}</textarea></label>${field('Assignment Start Date','assignmentStartDate',p.assignmentStartDate||'','date')}${field('Assignment End Date','assignmentEndDate',p.assignmentEndDate??p.due??'','date')}`;
+const resourceBulk=resourceScope&&!record;
+if(kind==='resources')fields=`${resourceScope?`<label>Portfolio Name<select id="resource-portfolio" aria-label="Portfolio Name">${options([{id:'',name:'All portfolios'},...state.portfolios,{id:'unassigned',name:'Unassigned'}],'')}</select></label><label>Program Name<select id="resource-program" aria-label="Program Name"></select></label>${resourceBulk?'<p class="muted" id="resource-multi-help">Use Ctrl or Command to select multiple items. Leave portfolio and program blank to show all projects. Each selected project gets its own assignment with the dates and hours entered below.</p>':''}`:''}${assignToProject?`<input type="hidden" name="projectId" value="${esc(projectId)}">`:selectField('Project Name','projectId',resourceProjects,projectId)}${selectField('Workstream Name','workstreamId',[{id:'',name:'No workstream'},...state.workstreams.filter(w=>w.projectId===projectId)],p.workstreamId||'')}${field('Resource Name','name',p.name,'text',true)}<label>Roles and Responsibilities<textarea name="description" rows="4">${esc(p.description)}</textarea></label>${field('Assignment Start Date','assignmentStartDate',p.assignmentStartDate||'','date')}${field('Assignment End Date','assignmentEndDate',p.assignmentEndDate??p.due??'','date')}`;
 if(kind==='resources'&&(page==='Resources'||assignToProject))fields+=`<div class="form-grid">${field('Allocated Hours','allocatedHours',p.allocatedHours??'','number')}${field('Utilized Hours','utilizedHours',p.utilizedHours??'','number')}</div>`;
 d.innerHTML=`<form id="record-form"><div class="modal-heading"><div><div class="eyebrow">BUILD CLARITY INTO YOUR WORK</div><h2>${record?'Edit':'New'} ${title}</h2></div><button type="button" class="icon-button" id="close-modal" aria-label="Close dialog">✕</button></div>${fields}<p class="form-error" role="alert"></p><div class="modal-footer">${kind==='projects'&&record&&canRemoveRecord(record)?'<button class="danger" type="button" id="remove-project">Remove project</button>':''}<button class="button" type="button" id="cancel-modal">Cancel</button><button class="primary" type="submit">${record?'Save changes':'Create '+title}</button></div></form>`;
 if(['changeOrders','statusUpdates','financialEntries'].includes(kind)){d.querySelectorAll('[name=budgetImpact],[name=scheduleImpact]').forEach(el=>{el.removeAttribute('min');el.step=el.name==='scheduleImpact'?'1':'any';});if(record)d.querySelector('[name=projectId]').disabled=true;}
 if(!d.open)d.showModal();$('#close-modal').onclick=$('#cancel-modal').onclick=()=>d.close();
 if($('#remove-project'))$('#remove-project').onclick=()=>confirmRemoval('projects',record);
 const portfolioSelect=d.querySelector('[name="portfolioId"]');if(portfolioSelect)portfolioSelect.onchange=()=>{d.querySelector('[name="programId"]').innerHTML=options([{id:'',name:'Direct project — no program'},...state.programs.filter(p=>p.portfolioId===portfolioSelect.value)],'');};
-const projSelect=d.querySelector('[name="projectId"]');if(projSelect&&['raid','changeOrders','financialEntries','resources'].includes(kind))projSelect.onchange=()=>{d.querySelector('[name="workstreamId"]').innerHTML=options([{id:'',name:'No workstream'},...state.workstreams.filter(w=>w.projectId===projSelect.value)],'');};
+const projSelect=d.querySelector('[name="projectId"]');if(projSelect&&!resourceBulk&&['raid','changeOrders','financialEntries','resources'].includes(kind))projSelect.onchange=()=>{d.querySelector('[name="workstreamId"]').innerHTML=options([{id:'',name:'No workstream'},...state.workstreams.filter(w=>w.projectId===projSelect.value)],'');};
 if(resourceScope){
- bindResourceProjectScope(d,resourceProjects,p.projectId||'');
+ bindResourceProjectScope(d,resourceProjects,p.projectId||'',resourceBulk);
  if(!p.projectId)projSelect.dispatchEvent(new Event('change'));
 }
-$('#record-form').onsubmit=async e=>{e.preventDefault();const submit=e.target.querySelector('[type="submit"]');submit.disabled=true;try{const data=Object.fromEntries(new FormData(e.target));if(record&&['changeOrders','statusUpdates','financialEntries'].includes(kind))data.projectId=record.projectId;if(record)data.revision=record.revision;if(kind==='projects'&&!record)data.progress=0;const template=data.template;delete data.template;const result=await api(kind+(record?'/'+record.id:''),record?'PATCH':'POST',data);if(template==='Hospital network integration')for(const name of ['Discovery & assessment','Connectivity & segmentation','Applications & clinical devices','Testing & cutover','Operations & handover'])await api('workstreams','POST',{name,projectId:result.id});d.close();if(kind==='projects'&&(scopePortfolio||scopeProgram)){scopePortfolio=result.portfolioId||'unassigned';scopeProgram=result.programId||'';}await load();toast(`${title[0].toUpperCase()+title.slice(1)} ${record?'updated':'created'}`);}catch(err){d.querySelector('.form-error').textContent=err.message;}finally{submit.disabled=false;}};
+$('#record-form').onsubmit=async e=>{e.preventDefault();const submit=e.target.querySelector('[type="submit"]');submit.disabled=true;try{const data=Object.fromEntries(new FormData(e.target));if(resourceBulk){
+ const workstreamName=data.workstreamId;
+ data.assignments=selectedValues(projSelect).map(projectId=>({projectId,workstreamId:workstreamName?
+  state.workstreams.find(stream=>stream.projectId===projectId&&stream.name.trim().toLowerCase()===workstreamName)?.id||'':''}));
+ delete data.projectId;
+ delete data.workstreamId;
+ }if(record&&['changeOrders','statusUpdates','financialEntries'].includes(kind))data.projectId=record.projectId;if(record)data.revision=record.revision;if(kind==='projects'&&!record)data.progress=0;const template=data.template;delete data.template;const result=await api(kind+(record?'/'+record.id:''),record?'PATCH':'POST',data);if(template==='Hospital network integration')for(const name of ['Discovery & assessment','Connectivity & segmentation','Applications & clinical devices','Testing & cutover','Operations & handover'])await api('workstreams','POST',{name,projectId:result.id});d.close();if(kind==='projects'&&(scopePortfolio||scopeProgram)){scopePortfolio=result.portfolioId||'unassigned';scopeProgram=result.programId||'';}await load();if(resourceBulk){toast(result.created?`Resource assigned to ${result.created} project${result.created===1?'':'s'}`:'Selected assignments already exist');return;}toast(`${title[0].toUpperCase()+title.slice(1)} ${record?'updated':'created'}`);}catch(err){d.querySelector('.form-error').textContent=err.message;}finally{submit.disabled=false;}};
 }
 function exportCSV(){const rows=[['ID','Project','Portfolio','Program','Category','Owner','Status','Health','Budget','Forecast','Currency','Task-count completion'],...filtered().map(p=>[p.id,p.name,state.portfolios.find(r=>r.id===p.portfolioId)?.name||'Unassigned',state.programs.find(r=>r.id===p.programId)?.name||'',p.category,p.owner,p.status,p.health,p.budget,p.forecast,p.currency,projectProgress(p)+'%'])];const text=rows.map(r=>r.map(x=>'"'+String(x??'').replace(/^[=+@\-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download='pathtoo-portfolio.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Portfolio report exported');}
 function bind(){if($('#resource-sort'))$('#resource-sort').onchange=e=>{resourceSort=e.target.value;render();};document.querySelectorAll('[data-remove-resource]').forEach(el=>el.onclick=()=>removeResourceAssignment(el.dataset.removeResource));if($('#assign-existing-resource'))$('#assign-existing-resource').onclick=assignExistingResource;document.querySelectorAll('[data-project-record]').forEach(el=>el.onclick=()=>form(el.dataset.kind,state[el.dataset.kind].find(r=>r.id===el.dataset.projectRecord)));document.querySelectorAll('[data-edit-workstream]').forEach(el=>el.onclick=()=>form('workstreams',state.workstreams.find(w=>w.id===el.dataset.editWorkstream)));document.querySelectorAll('[data-nav]').forEach(el=>el.onclick=e=>{e.preventDefault();nav(el.dataset.nav);});document.querySelectorAll('[data-project]').forEach(el=>{const go=()=>openProject(el.dataset.project);el.onclick=go;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}};});document.querySelectorAll('[data-create]').forEach(el=>el.onclick=()=>{if(['portfolios','programs'].includes(el.dataset.create))return containerForm(el.dataset.create);if(!['projects','resourceCatalog'].includes(el.dataset.create)&&!state.projects.length)return toast('Create a project first');form(el.dataset.create);});document.querySelectorAll('[data-view]').forEach(el=>el.onclick=()=>{view=el.dataset.view;render();});document.querySelectorAll('[data-edit-task]').forEach(el=>el.onclick=()=>form('tasks',state.tasks.find(t=>t.id===el.dataset.editTask)));document.querySelectorAll('[data-edit-project]').forEach(el=>el.onclick=()=>form('projects',state.projects.find(p=>p.id===el.dataset.editProject)));document.querySelectorAll('[data-record]').forEach(el=>el.onclick=()=>form('raid',state.raid.find(r=>r.id===el.dataset.record)));document.querySelectorAll('[data-toggle-task]').forEach(el=>el.onclick=async()=>{try{const t=state.tasks.find(t=>t.id===el.dataset.toggleTask);await api('tasks/'+t.id,'PATCH',{...t,status:t.status==='Done'?'To do':'Done'});await load();toast('Task updated');}catch(e){toast(e.message);}});
