@@ -6,7 +6,31 @@ function scopeName(){return state.programs.find(p=>p.id===scopeProgram)?.name||s
 function scopeBar(){if(['Administration','Account','AI Assistant'].includes(page))return '';return `<section class="scope-bar" aria-label="Portfolio context"><div><span class="scope-icon">▦</span><label>Portfolio<select id="scope-portfolio" aria-label="Portfolio view">${options([{id:'',name:'All portfolios'},...state.portfolios,{id:'unassigned',name:'Unassigned projects'}],scopePortfolio)}</select></label><label>Program<select id="scope-program" aria-label="Program view" ${!scopePortfolio||scopePortfolio==='unassigned'?'disabled':''}>${options([{id:'',name:'All programs / direct projects'},...state.programs.filter(p=>p.portfolioId===scopePortfolio)],scopeProgram)}</select></label></div><span>${scopedProjects().length} accessible projects</span></section>`;}
 function navigationLinks(){return [['Portfolio Home',icons.home],['Financials Overview',icons.reports],['Portfolios',icons.home],['Programs',icons.templates],['Projects',icons.projects],['Resources',icons.work],['My Work',icons.work],['Reports',icons.reports],['AI Assistant',icons.work],['Administration',icons.settings]].filter(([n])=>n!=='Administration'||identity.role==='admin').map(([n,icon])=>`<button data-nav="${n}" aria-label="${n}" class="nav-item ${page===n?'active':''}"><span class="nav-icon" aria-hidden="true">${icon}</span>${n}${n==='My Work'?`<span class="nav-count">${assignedWorkTasks().filter(t=>t.status!=='Done').length}</span>`:''}</button>`).join('');}
 function creationActions(){return `<button class="button" data-create="portfolios">＋ New portfolio</button><button class="button" data-create="programs" ${!state.portfolios.length?'disabled title="Create a portfolio first"':''}>＋ New program</button><button class="primary" data-create="projects">＋ New project</button>`;}
-function canEditContainer(record){return identity.role==='admin'||(identity.role==='manager'&&record.authorId===identity.id);}
+function canRemoveRecord(record){return identity.role==='admin'||(identity.role==='manager'&&record.authorId===identity.id);}
+function confirmRemoval(kind,record){
+ const title={projects:'project',programs:'program',portfolios:'portfolio'}[kind],d=$('#modal');
+ const consequence={projects:'The project and its associated records will be permanently removed.',programs:'Move or unassign any projects in this program before removing it.',portfolios:'Move or unassign any projects and move or remove any programs in this portfolio before removing it.'}[kind];
+ d.innerHTML=`<div class="padded"><h2>Remove ${title}?</h2><p><strong>${esc(record.name)}</strong></p><p>${consequence}</p><p class="form-error" role="alert"></p><div class="modal-footer"><button class="button" id="cancel-record-removal" autofocus>Cancel</button><button class="danger" id="confirm-record-removal">Remove ${title}</button></div></div>`;
+ if(!d.open)d.showModal();
+ const cancel=$('#cancel-record-removal'),confirm=$('#confirm-record-removal');
+ cancel.focus();
+ cancel.onclick=()=>d.close();
+ confirm.onclick=async()=>{
+  confirm.disabled=true;
+  try{
+   await api(kind+'/'+encodeURIComponent(record.id),'DELETE',{revision:record.revision});
+   if(kind==='projects'&&selected===record.id){
+    history.replaceState(null,'',location.pathname+location.search);
+    selected=null;
+    tab='Overview';
+   }
+   d.close();
+   await load();
+   toast(`${title[0].toUpperCase()+title.slice(1)} removed`);
+  }catch(err){d.querySelector('.form-error').textContent=err.message;}
+  finally{confirm.disabled=false;}
+ };
+}
 function currencySummary(projects){const currencies=[...new Set(projects.map(p=>p.currency||'USD'))];return currencies.map(currency=>{const ps=projects.filter(p=>(p.currency||'USD')===currency);return `<div class="container-finance"><span>${esc(currency)} approved budget</span><strong>${fullMoney(ps.reduce((s,p)=>s+p.budget,0),currency)}</strong><small>Forecast ${fullMoney(ps.reduce((s,p)=>s+p.forecast,0),currency)}</small></div>`;}).join('')||'<p class="muted">No project budgets yet.</p>';}
 function containersPage(kind){return kind==='portfolios'?portfolioHeroGrid():directoryLedger(kind);}
 function projectHierarchyFields(project){const portfolioId=project?.portfolioId??(page==='Portfolio Home'||scopePortfolio==='unassigned'?'':scopePortfolio);const programId=project?.programId??(page==='Portfolio Home'?'':scopeProgram);return `<div class="form-grid">${selectField('Portfolio (optional)','portfolioId',[{id:'',name:'Unassigned — choose later'},...state.portfolios],portfolioId||'')}${selectField('Program (optional)','programId',[{id:'',name:'Direct project — no program'},...state.programs.filter(p=>p.portfolioId===portfolioId)],programId||'')}</div>`;}
@@ -20,6 +44,7 @@ function bindHierarchy(){
  if($('#scope-portfolio'))$('#scope-portfolio').onchange=e=>{scopePortfolio=e.target.value;scopeProgram='';selected=null;query='';render();};
  if($('#scope-program'))$('#scope-program').onchange=e=>{scopeProgram=e.target.value;selected=null;query='';render();};
  document.querySelectorAll('[data-open-container]').forEach(el=>el.onclick=()=>{const portfolio=el.dataset.containerKind==='portfolios',r=state[el.dataset.containerKind].find(r=>r.id===el.dataset.openContainer);scopePortfolio=portfolio?r.id:r.portfolioId;scopeProgram=portfolio?'':r.id;selected=null;page='Projects';render();});
+ document.querySelectorAll('[data-remove-program]').forEach(el=>el.onclick=()=>confirmRemoval('programs',state.programs.find(r=>r.id===el.dataset.removeProgram)));
  document.querySelectorAll('[data-edit-container]').forEach(el=>el.onclick=()=>containerForm(el.dataset.containerKind,state[el.dataset.containerKind].find(r=>r.id===el.dataset.editContainer)));
 }
 
@@ -38,7 +63,7 @@ function openPortfolioDrawer(id,opener){
  const portfolio=id==='unassigned'?{id,name:'Unassigned projects'}:state.portfolios.find(p=>p.id===id);if(!portfolio)return;
  document.getElementById('portfolio-drawer')?.remove();const {projects,programs}=portfolioContents(id),drawer=document.createElement('dialog');drawer.id='portfolio-drawer';drawer.className='portfolio-drawer';drawer.setAttribute('aria-labelledby','portfolio-drawer-title');
  const table=(kind,records)=>`<section class="portfolio-drawer-section"><h3>${kind==='program'?'Programs':'Projects'} <span class="count">${records.length}</span></h3><table><thead><tr><th scope="col">Name</th><th scope="col">Owner</th><th scope="col">RAG Status</th></tr></thead><tbody>${records.map(r=>{const ps=kind==='program'?projects.filter(p=>p.programId===r.id):[r],health=kind==='program'?overviewHealth(ps,'program'):r.health||'Unknown',details=kind==='program'?(state.healthSettings?.enabled?PmoHealth.evaluate(ps,state.healthSettings.levels.program):null):r.healthDetails;return `<tr data-drawer-${kind}="${esc(r.id)}"><th scope="row">${kind==='project'?`<button class="text-button" data-drawer-project-open="${esc(r.id)}">${esc(r.name)}</button>`:`<span class="portfolio-drawer-name">${esc(r.name)}</span>`}${portfolioDrawerStatus(ps,kind==='program')}</th><td>${esc(r.owner||'Unassigned')}</td><td>${healthStoplight(kind==='program'?'Program':'Project',health,details,kind==='project'?'project-rag':'program-rag')}</td></tr>`;}).join('')||`<tr><td colspan="3" class="empty">No ${kind==='program'?'programs':'projects'} in this portfolio.</td></tr>`}</tbody></table></section>`;
- drawer.innerHTML=`<header class="portfolio-drawer-heading"><div><div class="eyebrow">PORTFOLIO DETAILS</div><h2 id="portfolio-drawer-title">${esc(portfolio.name)}</h2></div><button class="icon-button" id="close-portfolio-drawer" aria-label="Close portfolio drawer" autofocus>✕</button></header><div class="portfolio-drawer-body">${table('program',programs)}${table('project',projects)}</div>`;
- document.body.append(drawer);drawer.addEventListener('close',()=>{drawer.remove();if(opener?.isConnected)opener.focus();},{once:true});drawer.querySelector('#close-portfolio-drawer').onclick=()=>drawer.close();drawer.addEventListener('click',e=>{if(e.target===drawer)drawer.close();});drawer.querySelectorAll('[data-drawer-project-open]').forEach(el=>el.onclick=()=>{drawer.close();openProject(el.dataset.drawerProjectOpen);});drawer.showModal();
+ drawer.innerHTML=`<header class="portfolio-drawer-heading"><div><div class="eyebrow">PORTFOLIO DETAILS</div><h2 id="portfolio-drawer-title">${esc(portfolio.name)}</h2></div><button class="icon-button" id="close-portfolio-drawer" aria-label="Close portfolio drawer" autofocus>✕</button></header><div class="portfolio-drawer-body">${table('program',programs)}${table('project',projects)}${id!=='unassigned'&&canRemoveRecord(portfolio)?'<button class="danger" id="remove-portfolio">Remove portfolio</button>':''}</div>`;
+ document.body.append(drawer);drawer.addEventListener('close',()=>{drawer.remove();if(opener?.isConnected)opener.focus();},{once:true});drawer.querySelector('#close-portfolio-drawer').onclick=()=>drawer.close();drawer.addEventListener('click',e=>{if(e.target===drawer)drawer.close();});drawer.querySelectorAll('[data-drawer-project-open]').forEach(el=>el.onclick=()=>{drawer.close();openProject(el.dataset.drawerProjectOpen);});const removeButton=drawer.querySelector('#remove-portfolio');if(removeButton)removeButton.onclick=()=>{drawer.close();confirmRemoval('portfolios',portfolio);};drawer.showModal();
 }
 function bindPortfolioHeroes(){document.querySelectorAll('[data-open-portfolio]').forEach(el=>{el.onclick=()=>openPortfolioDrawer(el.dataset.openPortfolio,el);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPortfolioDrawer(el.dataset.openPortfolio,el);}};});}

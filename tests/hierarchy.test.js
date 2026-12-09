@@ -96,3 +96,29 @@ test('actuals and commitments validate, enforce project permissions, remain opti
  await stop();await start();r=await req('projects/'+project.id);assert.equal(r.data.actuals,35.5);assert.equal(r.data.committedCosts,20);assert.equal(r.data.revision,project.revision);
  r=await req('projects/'+project.id,'PATCH',{revision:project.revision,actuals:'',committedCosts:null});assert.equal(r.status,200);project=r.data;assert.equal(Object.hasOwn(project,'actuals'),false);assert.equal(Object.hasOwn(project,'committedCosts'),false);
 });
+
+test('removal checks ownership, revisions and linked records, and cleans up project data',async()=>{
+ const portfolio=(await req('portfolios','POST',{name:'Temporary portfolio'},manager)).data;
+ const program=(await req('programs','POST',{name:'Temporary program',portfolioId:portfolio.id},manager)).data;
+ const created=(await req('projects','POST',projectData('Temporary project',portfolio.id,program.id),manager)).data;
+ const stream=await req('workstreams','POST',{name:'Temporary workstream',projectId:created.id},manager);
+ assert.equal(stream.status,201);
+ const remove=(kind,record,actor=manager,revision=record.revision)=>req(kind+'/'+record.id,'DELETE',{revision},actor);
+ assert.equal((await remove('projects',project)).status,403);
+ assert.equal((await remove('projects',project,viewer)).status,403);
+ assert.equal((await remove('projects',created,manager,0)).status,409);
+ assert.equal((await remove('programs',program)).status,409);
+ assert.equal((await remove('portfolios',portfolio)).status,409);
+ await req('workspace');
+ assert.equal((await remove('projects',created)).status,200);
+ assert.equal((await req('projects/'+created.id)).status,404);
+ assert.equal((await req('workstreams/'+stream.data.id)).status,404);
+ assert.equal((await remove('portfolios',portfolio)).status,409);
+ assert.equal((await remove('programs',program)).status,200);
+ assert.equal((await remove('portfolios',portfolio)).status,200);
+ const database=new DatabaseSync(path.join(directory,'pmo.sqlite'));
+ try{
+  assert.equal(database.prepare('SELECT count(*) AS n FROM memberships WHERE project_id=?').get(created.id).n,0);
+  assert.equal(database.prepare('SELECT count(*) AS n FROM health_snapshots WHERE project_id=?').get(created.id).n,0);
+ }finally{database.close();}
+});

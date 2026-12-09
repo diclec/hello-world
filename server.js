@@ -17,6 +17,7 @@ db.exec('CREATE TABLE IF NOT EXISTS health_snapshots(project_id TEXT NOT NULL, d
 const all = kind => db.prepare('SELECT data FROM records WHERE kind=?').all(kind).map(r=>JSON.parse(r.data));
 const get = id => { const r=db.prepare('SELECT data FROM records WHERE id=?').get(id); return r&&JSON.parse(r.data); };
 const put = (kind,r) => db.prepare('INSERT OR REPLACE INTO records VALUES(?,?,?)').run(r.id,kind,JSON.stringify(r));
+const remove = (kind,id) => db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind,id);
 const today = new Date(); const date = n => { const d=new Date(today);d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10); };
 if(!get('initialized')){
  if(process.env.SEED_DEMO==='true'){
@@ -39,7 +40,7 @@ function health(p){const issues=all('raid').some(r=>r.projectId===p.id&&r.type==
 const host = process.env.HOST || '127.0.0.1';
 const auth = createAuth(db,{dataDir,host});
 const healthScoring=createHealth({db,all,auth});
-const hierarchy=createHierarchy({all,put,auth});
+const hierarchy=createHierarchy({all,put,remove,auth});
 const assignments=createAssignments({all,auth,db});
 const schedule=createSchedule({all,put,auth,db,assignments});
 schedule.refreshExisting();
@@ -76,6 +77,23 @@ const server=http.createServer(async(req,res)=>{
  const [, ,kind,id]=url.pathname.split('/');if(!types.includes(kind))return send(404,{error:'Not found'});
  if(req.method==='GET'&&id){const record=all(kind).find(r=>r.id===id);if(!record||!auth.canRead(actor,kind==='projects'?id:record.projectId))return send(404,{error:'Record not found'});return send(200,kind==='projects'?healthScoring.enrich({...record,health:health(record)}):record);}
  const input=await readJSON(req);
+ if(kind==='projects'&&id&&req.method==='DELETE'&&url.pathname==='/api/projects/'+id){
+ const project=all('projects').find(p=>p.id===id);
+ if(!project||!auth.canRead(actor,id))return send(404,{error:'Project not found'});
+ if(actor.role!=='admin'&&(actor.role!=='manager'||project.authorId!==actor.id))return send(403,{error:'Only the creator or an administrator can remove this project'});
+ if(project.revision!==input.revision)return send(409,{error:'This project changed. Refresh and try again.'});
+ auth.transaction(()=>{
+ const clearWorkstream=db.prepare('DELETE FROM user_workstreams WHERE workstream_id=?');
+ for(const stream of all('workstreams'))if(stream.projectId===id)clearWorkstream.run(stream.id);
+ const deleteChildren=db.prepare("DELETE FROM records WHERE kind=? AND json_extract(data,'$.projectId')=?");
+ for(const childKind of types)if(childKind!=='projects')deleteChildren.run(childKind,id);
+ db.prepare('DELETE FROM memberships WHERE project_id=?').run(id);
+ db.prepare('DELETE FROM health_snapshots WHERE project_id=?').run(id);
+ remove('projects',id);
+ auth.audit(actor,'projects.deleted',id,{revision:project.revision});
+ });
+ return send(200,{ok:true});
+ }
  if(kind==='resources'&&id&&req.method==='DELETE'){
  const old=all('resources').find(r=>r.id===id);if(!old)return send(404,{error:'Resource assignment not found'});
  auth.authorizeWrite(actor,kind,old,{});if(old.revision!==input.revision)return send(409,{error:'This assignment changed. Refresh and try again.'});
