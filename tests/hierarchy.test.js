@@ -122,3 +122,18 @@ test('removal checks ownership, revisions and linked records, and cleans up proj
   assert.equal(database.prepare('SELECT count(*) AS n FROM health_snapshots WHERE project_id=?').get(created.id).n,0);
  }finally{database.close();}
 });
+
+test('project stage statuses validate, merge, and respect project permissions and revisions',async()=>{
+ const created=(await req('projects','POST',projectData('Stage tracking'),manager)).data;
+ const route='projects/'+created.id;
+ const update=(revision,stages,actor=manager)=>req(route,'PATCH',{revision,stages},actor);
+ assert.equal((await update(created.revision,{unknown:'Complete'})).status,400);
+ assert.equal((await update(created.revision,{goLive:'Unknown'})).status,400);
+ assert.equal((await update(created.revision,{goLive:'Complete'},viewer)).status,403);
+ const first=await update(created.revision,{intakeSetup:'Complete'});
+ assert.equal(first.status,200);
+ assert.equal((await update(created.revision,{goLive:'In progress'})).status,409);
+ const second=await update(first.data.revision,{goLive:'In progress'});
+ assert.equal(second.status,200);
+ assert.deepEqual((await req(route)).data.stages,{intakeSetup:'Complete',goLive:'In progress'});
+});

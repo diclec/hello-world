@@ -10,6 +10,7 @@ import { createSchedule } from './schedule.js';
 import { createAssignments } from './assignments.js';
 import { createHealth } from './health.js';
 import { createAssistant } from './assistant.js';
+import './public/stages-core.js';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATA_DIR || path.join(root,'.data'); mkdirSync(dataDir,{recursive:true,mode:0o700});
 const db = new DatabaseSync(path.join(dataDir,'pmo.sqlite')); db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL);');
@@ -124,6 +125,11 @@ const server=http.createServer(async(req,res)=>{
  const project=kind==='projects'?old:get(r.projectId);if(project?.status==='Closed'||(kind!=='projects'&&old&&get(old.projectId)?.status==='Closed'))return send(409,{error:'Closed projects are read-only'});
  if(kind==='projects'){
  hierarchy.validateProject(actor,r);
+ if(Object.hasOwn(input,'stages')){
+ const stages=input.stages;
+ if(!stages||typeof stages!=='object'||Array.isArray(stages)||Object.entries(stages).some(([key,status])=>!Object.hasOwn(PmoStages.fields,key)||!PmoStages.statuses.includes(status)))return send(400,{error:'Select a valid status for each project stage'});
+ r.stages={...old?.stages,...stages};
+ }
  r.category=r.category||'Infrastructure';r.owner=r.owner||actor.name;
  if(!['Draft','Pending Authorization','Authorized','Active','Closing','Closed','On Hold','Canceled'].includes(r.status))return send(400,{error:'Invalid project status'});
  if(['Closed','Canceled'].includes(r.status))return send(400,{error:'Controlled closure and cancellation are not available in this increment'});
@@ -165,7 +171,7 @@ const server=http.createServer(async(req,res)=>{
  }
  return send(405,{error:'Method not allowed'});
  }
- const file=url.pathname==='/'?'index.html':url.pathname.slice(1);if(!['index.html','app.js','identity.js','portfolios.js','overview.js','my-work.js','financials.js','health-core.js','health-settings.js','assistant.js','schedule-core.js','schedule.js','styles.css'].includes(file)){res.writeHead(404);return res.end('Not found');}
+ const file=url.pathname==='/'?'index.html':url.pathname.slice(1);if(!['index.html','app.js','identity.js','portfolios.js','overview.js','my-work.js','financials.js','health-core.js','health-settings.js','assistant.js','schedule-core.js','schedule.js','stages-core.js','styles.css'].includes(file)){res.writeHead(404);return res.end('Not found');}
  res.writeHead(200,{'Content-Type':file.endsWith('.css')?'text/css':file.endsWith('.js')?'text/javascript':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"});res.end(readFileSync(path.join(root,'public',file)));
  }catch(e){send(e.status||(e instanceof SyntaxError?400:500),{error:e.status?e.message:e instanceof SyntaxError?'Invalid JSON':'Request failed'});}
 });
