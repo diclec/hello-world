@@ -150,3 +150,8 @@
 .stage-summary strong{font-size:20px;color:var(--primary)}
 .stage-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;color:var(--primary);font-weight:600}
 .stage-card select{width:100%;margin:0}
+
+.program-directory-ledger thead th:nth-child(1),
+.program-directory-ledger thead th:nth-child(2),
+.program-directory-ledger thead th:nth-child(3){width:185px;text-align:left}
+.program-directory-ledger tbody td:nth-child(-n+3){text-align:left}
