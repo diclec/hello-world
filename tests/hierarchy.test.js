@@ -137,3 +137,20 @@ test('project stage statuses validate, merge, and respect project permissions an
  assert.equal(second.status,200);
  assert.deepEqual((await req(route)).data.stages,{intakeSetup:'Complete',goLive:'In progress'});
 });
+
+test('project section entries remain in their project and section and follow project visibility',async()=>{
+ const input={name:'Vendor contact',projectId:project.id,section:'vendors'};
+ assert.equal((await req('projectSectionEntries','POST',{...input,section:'unknown'})).status,400);
+ assert.equal((await req('projectSectionEntries','POST',input,viewer)).status,403);
+ const created=await req('projectSectionEntries','POST',input,manager);
+ assert.equal(created.status,201);
+ const route='projectSectionEntries/'+created.data.id;
+ assert.equal((await req(route,'PATCH',{section:'applications',revision:created.data.revision},manager)).status,400);
+ const updated=await req(route,'PATCH',{description:'Updated notes',revision:created.data.revision},manager);
+ assert.equal(updated.status,200);
+ const privateEntry=await req('projectSectionEntries','POST',{...input,projectId:hiddenProject.id});
+ assert.equal(privateEntry.status,201);
+ assert.equal((await req('projectSectionEntries/'+privateEntry.data.id,'GET',undefined,manager)).status,404);
+ const workspace=(await req('workspace','GET',undefined,viewer)).data;
+ assert.deepEqual(workspace.projectSectionEntries.map(r=>r.id),[created.data.id]);
+});
