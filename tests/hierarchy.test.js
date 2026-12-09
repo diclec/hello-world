@@ -190,9 +190,11 @@ test('resource workstreams are added to new projects and backfilled only once',a
 });
 
 test('resources can be created before assignment and reused without changing the catalog entry',async()=>{
- const created=await req('resourceCatalog','POST',{name:'Shared resource',description:'General notes'},manager);
+ const created=await req('resourceCatalog','POST',{name:'Shared resource',description:'General notes',workstreamName:'LVC'},manager);
  assert.equal(created.status,201);
  assert.equal(created.data.projectId,undefined);
+ assert.equal(created.data.workstreamName,'LVC');
+ assert.equal((await req('resourceCatalog','POST',{name:'Invalid workstream',workstreamName:'Unknown'},manager)).status,400);
  assert.equal((await req('resourceCatalog','POST',{name:'Viewer resource'},viewer)).status,403);
  assert.equal((await req('resourceCatalog/'+created.data.id,'PATCH',{projectId:project.id,revision:created.data.revision},manager)).status,400);
  const assignment=await req('resources','POST',{projectId:project.id,sourceResourceId:created.data.id,allocatedHours:8},manager);

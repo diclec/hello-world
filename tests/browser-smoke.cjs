@@ -186,6 +186,7 @@ async function openPortfolioProject(page,name,portfolio='Unassigned projects'){a
  await page.getByRole('button',{name:'+New Resource',exact:true}).click();
  if(await page.locator('#record-form [name=projectId]').count())throw Error('New resource form asks for a project');
  await page.getByLabel('Resource Name',{exact:true}).fill('Shared delivery specialist');
+ await page.locator('#record-form [name=workstreamName]').selectOption('LVC');
  await page.getByRole('button',{name:'Create resource',exact:true}).click();
  await page.getByRole('button',{name:'Shared delivery specialist',exact:true}).waitFor();
  for(const [project,allocated,utilized] of [['Customer project','80','25'],['Scoped delivery','40','45']]){
@@ -195,6 +196,7 @@ async function openPortfolioProject(page,name,portfolio='Unassigned projects'){a
   await page.getByRole('button',{name:'Assign resource',exact:true}).click();
   const dialog=page.getByRole('dialog');
   await dialog.locator('[name=sourceResourceId]').selectOption({label:'Shared delivery specialist'});
+  if(await dialog.locator('[name=workstreamId] option:checked').textContent()!=='LVC')throw Error('Resource workstream was not preselected');
   await dialog.getByLabel('Allocated Hours',{exact:true}).fill(allocated);
   await dialog.getByLabel('Utilized Hours',{exact:true}).fill(utilized);
   await dialog.getByRole('button',{name:'Assign resource',exact:true}).click();
@@ -206,7 +208,7 @@ async function openPortfolioProject(page,name,portfolio='Unassigned projects'){a
  await resourceRows.filter({hasText:'Customer project'}).getByText('55',{exact:true}).waitFor();
  await resourceRows.filter({hasText:'Scoped delivery'}).getByText('-5',{exact:true}).waitFor();
  if(await resourceRows.count()!==2)throw Error('Resource assignments were not kept separate');
- await page.getByLabel('Group and sort by').selectOption('resource');await page.locator('.resource-group').filter({hasText:'Shared delivery specialist'}).waitFor();await page.getByLabel('Group and sort by').selectOption('workstream');await page.locator('.resource-group').filter({hasText:'Unassigned'}).waitFor();
+ await page.getByLabel('Group and sort by').selectOption('resource');await page.locator('.resource-group').filter({hasText:'Shared delivery specialist'}).waitFor();await page.getByLabel('Group and sort by').selectOption('workstream');await page.locator('.resource-group').filter({hasText:'LVC'}).first().waitFor();
  const removable=page.locator('[data-resource-assignment]').filter({hasText:'Shared delivery specialist'}).filter({hasText:'Scoped delivery'});await removable.getByRole('button',{name:'Remove',exact:true}).click();await page.getByRole('button',{name:'Cancel',exact:true}).click();if(await removable.count()!==1)throw Error('Cancelled resource removal changed assignments');await removable.getByRole('button',{name:'Remove',exact:true}).click();await page.getByRole('button',{name:'Remove assignment',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>state.resources.filter(r=>r.name==='Shared delivery specialist').length===1);if(await page.locator('[data-resource-assignment]').filter({hasText:'Shared delivery specialist'}).count()!==1)throw Error('Removal affected another resource assignment');
 
  await page.getByRole('button',{name:'Projects',exact:true}).click();
