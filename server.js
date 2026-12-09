@@ -127,6 +127,20 @@ const server=http.createServer(async(req,res)=>{
  if(kind==='projectSectionEntries'){
  if(typeof r.section!=='string'||!Object.hasOwn(PmoProjectRegisters,r.section))return send(400,{error:'Select a valid project section'});
  if(old&&(old.projectId!==r.projectId||old.section!==r.section))return send(400,{error:'Entries cannot move between projects or sections'});
+ if(Object.hasOwn(input,'lvc')){
+ if(r.section!=='lvc'||!input.lvc||typeof input.lvc!=='object'||Array.isArray(input.lvc))return send(400,{error:'Invalid LVC fields'});
+ r.lvc={...old?.lvc};
+ for(const [key,value] of Object.entries(input.lvc)){
+ if(!Object.hasOwn(PmoLvcFields,key))return send(400,{error:'Unknown LVC field'});
+ const [label,type]=PmoLvcFields[key],choices=pmoLvcChoices(type);
+ if(value===''){delete r.lvc[key];continue;}
+ const valid=choices?choices.includes(value):type==='number'?
+   (typeof value==='number'||typeof value==='string'&&/^\d+$/.test(value))&&Number.isSafeInteger(Number(value))&&Number(value)>=0:
+   type==='date'?PmoSchedule.validDate(value):typeof value==='string'&&value.length<=240;
+ if(!valid)return send(400,{error:'Invalid '+label});
+ r.lvc[key]=type==='number'?Number(value):value;
+ }
+ }
  }
  if(kind==='projects'){
  hierarchy.validateProject(actor,r);

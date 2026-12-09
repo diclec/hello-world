@@ -155,3 +155,9 @@
 .program-directory-ledger thead th:nth-child(2),
 .program-directory-ledger thead th:nth-child(3){width:185px;text-align:left}
 .program-directory-ledger tbody td:nth-child(-n+3){text-align:left}
+
+.lvc-table-scroll{max-width:100%}
+.lvc-table th,.lvc-table td{min-width:115px;white-space:normal;vertical-align:top;overflow-wrap:anywhere}
+.lvc-table th:first-child{position:sticky;left:0;min-width:150px;background:var(--surface)}
+.lvc-table th small{display:block;font-weight:400}
+.lvc-table td.lvc-notes{min-width:220px;white-space:pre-wrap}

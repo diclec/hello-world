@@ -154,3 +154,15 @@ test('project section entries remain in their project and section and follow pro
  const workspace=(await req('workspace','GET',undefined,viewer)).data;
  assert.deepEqual(workspace.projectSectionEntries.map(r=>r.id),[created.data.id]);
 });
+
+test('LVC details preserve text identifiers and validate optional dates, choices and counts',async()=>{
+ const input={name:'Closet A',projectId:project.id,section:'lvc'};
+ const create=lvc=>req('projectSectionEntries','POST',{...input,lvc},manager);
+ for(const lvc of [{cablingStatus:'Done'},{plannedStartDate:'2026-02-30'},{singles:-1},{duals:1.5},{poNumber:123},{coiRequired:'Maybe'}])assert.equal((await create(lvc)).status,400);
+ const created=await create({poNumber:'001-A',cablingStatus:'In Progress',itCloset:'Re-Purpose',singles:'0',coiRequired:'Yes'});
+ assert.equal(created.status,201);
+ const route='projectSectionEntries/'+created.data.id;
+ const updated=await req(route,'PATCH',{revision:created.data.revision,lvc:{itCloset:'',plannedStartDate:'2026-12-12'}},manager);
+ assert.equal(updated.status,200);
+ assert.deepEqual((await req(route)).data.lvc,{poNumber:'001-A',cablingStatus:'In Progress',singles:0,coiRequired:'Yes',plannedStartDate:'2026-12-12'});
+});
