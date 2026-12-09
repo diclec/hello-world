@@ -188,3 +188,18 @@ test('resource workstreams are added to new projects and backfilled only once',a
  await stop();await start();
  assert.deepEqual(await streams(),backfilled);
 });
+
+test('resources can be created before assignment and reused without changing the catalog entry',async()=>{
+ const created=await req('resourceCatalog','POST',{name:'Shared resource',description:'General notes'},manager);
+ assert.equal(created.status,201);
+ assert.equal(created.data.projectId,undefined);
+ assert.equal((await req('resourceCatalog','POST',{name:'Viewer resource'},viewer)).status,403);
+ assert.equal((await req('resourceCatalog/'+created.data.id,'PATCH',{projectId:project.id,revision:created.data.revision},manager)).status,400);
+ const assignment=await req('resources','POST',{projectId:project.id,sourceResourceId:created.data.id,allocatedHours:8},manager);
+ assert.equal(assignment.status,201);
+ assert.equal(assignment.data.resourceId,created.data.id);
+ assert.equal(assignment.data.name,'Shared resource');
+ assert.equal(assignment.data.description,'General notes');
+ assert.equal((await req('resources/'+assignment.data.id,'DELETE',{revision:assignment.data.revision},manager)).status,200);
+ assert.deepEqual((await req('resourceCatalog/'+created.data.id)).data,created.data);
+});

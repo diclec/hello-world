@@ -62,7 +62,7 @@ const assignments=createAssignments({all,auth,db});
 const schedule=createSchedule({all,put,auth,db,assignments});
 schedule.refreshExisting();
 const assistant=createAssistant({all,hierarchy,auth,assignments,healthSettings:healthScoring.settings,enrich:p=>healthScoring.enrich({...p,health:health(p)})});
-const types=['projects','tasks','raid','workstreams','changeOrders','statusUpdates','financialEntries','resources','transparencies','escalations','projectSectionEntries'];
+const types=['projects','tasks','raid','workstreams','changeOrders','statusUpdates','financialEntries','resources','transparencies','escalations','projectSectionEntries','resourceCatalog'];
 const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cache-Control','no-store');
  const url=new URL(req.url,'http://localhost'); const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
@@ -88,11 +88,11 @@ const server=http.createServer(async(req,res)=>{
  const snapshot=db.prepare('INSERT INTO health_snapshots VALUES(?,?,?) ON CONFLICT(project_id,day) DO UPDATE SET health=excluded.health WHERE health<>excluded.health');
  auth.transaction(()=>{for(const p of projects)snapshot.run(p.id,snapshotDay,p.health);});
  const healthHistory=projects.flatMap(p=>db.prepare('SELECT day,health FROM health_snapshots WHERE project_id=? AND day>=? ORDER BY day').all(p.id,cutoff).map(r=>({projectId:p.id,...r})));
- return send(200,{...hierarchy.visible(actor),projects,healthSettings,healthHistory,projectSectionEntries:all('projectSectionEntries').filter(r=>ids.has(r.projectId)),resources:all('resources').filter(r=>ids.has(r.projectId)),transparencies:all('transparencies').filter(r=>ids.has(r.projectId)),escalations:all('escalations').filter(r=>ids.has(r.projectId)),financialEntries:all('financialEntries').filter(r=>ids.has(r.projectId)),changeOrders:all('changeOrders').filter(r=>ids.has(r.projectId)),statusUpdates:all('statusUpdates').filter(r=>ids.has(r.projectId)),myTaskIds:assignments.forActor(actor).map(t=>t.id),tasks:all('tasks').filter(r=>ids.has(r.projectId)),raid:all('raid').filter(r=>ids.has(r.projectId)),workstreams:all('workstreams').filter(r=>ids.has(r.projectId))});
+ return send(200,{...hierarchy.visible(actor),projects,healthSettings,healthHistory,resourceCatalog:all('resourceCatalog'),projectSectionEntries:all('projectSectionEntries').filter(r=>ids.has(r.projectId)),resources:all('resources').filter(r=>ids.has(r.projectId)),transparencies:all('transparencies').filter(r=>ids.has(r.projectId)),escalations:all('escalations').filter(r=>ids.has(r.projectId)),financialEntries:all('financialEntries').filter(r=>ids.has(r.projectId)),changeOrders:all('changeOrders').filter(r=>ids.has(r.projectId)),statusUpdates:all('statusUpdates').filter(r=>ids.has(r.projectId)),myTaskIds:assignments.forActor(actor).map(t=>t.id),tasks:all('tasks').filter(r=>ids.has(r.projectId)),raid:all('raid').filter(r=>ids.has(r.projectId)),workstreams:all('workstreams').filter(r=>ids.has(r.projectId))});
  }
  if(url.pathname==='/api/demo'&&req.method==='DELETE'){auth.admin(actor);db.exec('BEGIN');try{const userRecords=types.filter(k=>k!=='projects').flatMap(all).filter(r=>!r.demo);const retainedTasks=new Set(userRecords.filter(r=>r.projectId).flatMap(r=>[r.parentId,...(r.dependsOn||[])]).filter(Boolean));let grew=true;while(grew){grew=false;for(const t of all('tasks'))if(retainedTasks.has(t.id))for(const id of [t.parentId,...(t.dependsOn||[])].filter(Boolean))if(!retainedTasks.has(id)){retainedTasks.add(id);grew=true;}}const retainedProjects=new Set([...userRecords,...all('tasks').filter(t=>retainedTasks.has(t.id))].map(r=>r.projectId));const retainedStreams=new Set(userRecords.map(r=>r.workstreamId));for(const kind of types)for(const r of all(kind))if(r.demo){if((kind==='tasks'&&retainedTasks.has(r.id))||(kind==='projects'&&retainedProjects.has(r.id))||(kind==='workstreams'&&(retainedStreams.has(r.id)||r.resourceDefault&&retainedProjects.has(r.projectId)))){put(kind,{...r,demo:false,revision:r.revision+1});}else db.prepare('DELETE FROM records WHERE id=?').run(r.id);}auth.audit(actor,'demo.removed');db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}return send(200,{ok:true});}
  const [, ,kind,id]=url.pathname.split('/');if(!types.includes(kind))return send(404,{error:'Not found'});
- if(req.method==='GET'&&id){const record=all(kind).find(r=>r.id===id);if(!record||!auth.canRead(actor,kind==='projects'?id:record.projectId))return send(404,{error:'Record not found'});return send(200,kind==='projects'?healthScoring.enrich({...record,health:health(record)}):record);}
+ if(req.method==='GET'&&id){const record=all(kind).find(r=>r.id===id);if(!record||(kind!=='resourceCatalog'&&!auth.canRead(actor,kind==='projects'?id:record.projectId)))return send(404,{error:'Record not found'});return send(200,kind==='projects'?healthScoring.enrich({...record,health:health(record)}):record);}
  const input=await readJSON(req);
  if(kind==='projects'&&id&&req.method==='DELETE'&&url.pathname==='/api/projects/'+id){
  const project=all('projects').find(p=>p.id===id);
@@ -127,7 +127,7 @@ const server=http.createServer(async(req,res)=>{
  if(kind==='resources'){
  if(input.sourceResourceId!==undefined&&typeof input.sourceResourceId!=='string')return send(400,{error:'Select a valid resource'});
  if(old&&input.sourceResourceId)return send(400,{error:'An existing assignment cannot change resource identity'});
- if(!old&&input.sourceResourceId){const source=all('resources').find(r=>r.id===input.sourceResourceId);if(!source||!auth.canRead(actor,source.projectId))return send(404,{error:'Resource not found'});r.resourceId=source.resourceId||source.id;r.name=source.name;}else r.resourceId=old?.resourceId||old?.id||r.id;
+ if(!old&&input.sourceResourceId){const catalog=all('resourceCatalog').find(r=>r.id===input.sourceResourceId);const source=catalog||all('resources').find(r=>r.id===input.sourceResourceId);if(!source||!catalog&&!auth.canRead(actor,source.projectId))return send(404,{error:'Resource not found'});r.resourceId=source.resourceId||source.id;r.name=source.name;if(catalog&&!r.description)r.description=catalog.description||'';}else r.resourceId=old?.resourceId||old?.id||r.id;
  delete r.sourceResourceId;
  for(const key of ['allocatedHours','utilizedHours'])if(Object.hasOwn(input,key)){if(input[key]===''||input[key]===null)delete r[key];else if(!['number','string'].includes(typeof input[key])||!String(input[key]).trim()||!Number.isFinite(Number(input[key]))||Number(input[key])<0)return send(400,{error:'Hours must be nonnegative numbers, or blank when unrecorded'});else r[key]=Number(input[key]);}
  }
@@ -137,8 +137,9 @@ const server=http.createServer(async(req,res)=>{
  r.name='Status report — '+r.reportDate;
  }
  if(typeof r.name!=='string'||!r.name.trim())return send(400,{error:'A name is required'});r.name=r.name.trim().slice(0,240);
- if(kind!=='projects'&&!all('projects').some(p=>p.id===r.projectId))return send(400,{error:'Select a valid project'});
- const project=kind==='projects'?old:get(r.projectId);if(project?.status==='Closed'||(kind!=='projects'&&old&&get(old.projectId)?.status==='Closed'))return send(409,{error:'Closed projects are read-only'});
+ if(kind==='resourceCatalog'&&(r.projectId!==undefined||r.workstreamId!==undefined))return send(400,{error:'Assign the resource separately'});
+ if(!['projects','resourceCatalog'].includes(kind)&&!all('projects').some(p=>p.id===r.projectId))return send(400,{error:'Select a valid project'});
+ const project=kind==='projects'?old:r.projectId?get(r.projectId):null;if(project?.status==='Closed'||(kind!=='projects'&&old&&get(old.projectId)?.status==='Closed'))return send(409,{error:'Closed projects are read-only'});
  if(kind==='projectSectionEntries'){
  if(typeof r.section!=='string'||!Object.hasOwn(PmoProjectRegisters,r.section))return send(400,{error:'Select a valid project section'});
  if(old&&(old.projectId!==r.projectId||old.section!==r.section))return send(400,{error:'Entries cannot move between projects or sections'});
