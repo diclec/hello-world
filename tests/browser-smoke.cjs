@@ -190,18 +190,27 @@ async function openPortfolioProject(page,name,portfolio='Unassigned projects'){a
  await page.getByRole('button',{name:'Create resource',exact:true}).click();
  await page.getByRole('button',{name:'Shared delivery specialist',exact:true}).waitFor();
  for(const [project,allocated,utilized] of [['Customer project','80','25'],['Scoped delivery','40','45']]){
-  await page.getByRole('button',{name:'Projects',exact:true}).click();
-  await page.locator('main').getByText(project,{exact:true}).click();
-  await openProjectSection(page,'Resources');
+  if(project==='Scoped delivery'){
+   await page.getByRole('button',{name:'Resources',exact:true}).click();
+  }else{
+   await page.getByRole('button',{name:'Projects',exact:true}).click();
+   await page.locator('main').getByText(project,{exact:true}).click();
+   await openProjectSection(page,'Resources');
+  }
   await page.getByRole('button',{name:'Assign resource',exact:true}).click();
   const dialog=page.getByRole('dialog');
   await dialog.locator('[name=sourceResourceId]').selectOption({label:'Shared delivery specialist'});
+  if(project==='Scoped delivery'){
+   await dialog.getByLabel('Portfolio Name',{exact:true}).selectOption({label:'Enterprise technology'});
+   await dialog.getByLabel('Program Name',{exact:true}).selectOption({label:'No program'});
+   await dialog.getByLabel('Project Name',{exact:true}).selectOption({label:project});
+  }
   if(await dialog.locator('[name=workstreamId] option:checked').textContent()!=='LVC')throw Error('Resource workstream was not preselected');
   await dialog.getByLabel('Allocated Hours',{exact:true}).fill(allocated);
   await dialog.getByLabel('Utilized Hours',{exact:true}).fill(utilized);
   await dialog.getByRole('button',{name:'Assign resource',exact:true}).click();
   await dialog.waitFor({state:'hidden'});
-  await page.locator('main').getByText('Shared delivery specialist',{exact:true}).waitFor();
+  await page.locator('main').getByRole('button',{name:'Shared delivery specialist',exact:true}).first().waitFor();
  }
  await page.getByRole('button',{name:'Resources',exact:true}).click();
  const resourceRows=page.locator('[data-resource-assignment]').filter({hasText:'Shared delivery specialist'});
