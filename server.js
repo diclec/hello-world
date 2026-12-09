@@ -41,6 +41,21 @@ if(!get('initialized')){
 function health(p){const issues=all('raid').some(r=>r.projectId===p.id&&r.type==='Issue'&&r.severity==='Critical'&&r.status!=='Resolved');const variance=p.budget?(p.forecast-p.budget)/p.budget:null;const stale=p.lastReport&&Date.now()-Date.parse(p.lastReport)>7*86400000;const overdueRisk=all('raid').some(r=>r.projectId===p.id&&r.type==='Risk'&&['High','Critical'].includes(r.severity)&&r.status!=='Resolved'&&r.due&&r.due<new Date().toISOString().slice(0,10)); if(issues||p.slip>10||variance>.1)return 'At risk'; if(p.slip>0||variance>0||stale||overdueRisk)return 'Needs attention';if(!p.budget||!p.lastReport)return 'Unknown';return 'On track';}
 const host = process.env.HOST || '127.0.0.1';
 const auth = createAuth(db,{dataDir,host});
+const resourceWorkstreamNames=['Product Support','Project Managers','Vendors','IT Security','CFS','LVC','Network','Telecom'];
+function addResourceWorkstreams(project,existing=[]){
+ const existingNames=new Set(existing.map(stream=>stream.name.trim().toLowerCase()));
+ for(const name of resourceWorkstreamNames){
+  if(existingNames.has(name.toLowerCase()))continue;
+  put('workstreams',{id:randomUUID(),projectId:project.id,name,revision:1,demo:!!project.demo,resourceDefault:true,createdAt:new Date().toISOString()});
+ }
+}
+auth.transaction(()=>{
+ const migrationId='resource-workstreams-v1';
+ if(get(migrationId))return;
+ const byProject=Map.groupBy(all('workstreams'),stream=>stream.projectId);
+ for(const project of all('projects'))addResourceWorkstreams(project,byProject.get(project.id));
+ put('meta',{id:migrationId});
+});
 const healthScoring=createHealth({db,all,auth});
 const hierarchy=createHierarchy({all,put,remove,auth});
 const assignments=createAssignments({all,auth,db});
@@ -75,7 +90,7 @@ const server=http.createServer(async(req,res)=>{
  const healthHistory=projects.flatMap(p=>db.prepare('SELECT day,health FROM health_snapshots WHERE project_id=? AND day>=? ORDER BY day').all(p.id,cutoff).map(r=>({projectId:p.id,...r})));
  return send(200,{...hierarchy.visible(actor),projects,healthSettings,healthHistory,projectSectionEntries:all('projectSectionEntries').filter(r=>ids.has(r.projectId)),resources:all('resources').filter(r=>ids.has(r.projectId)),transparencies:all('transparencies').filter(r=>ids.has(r.projectId)),escalations:all('escalations').filter(r=>ids.has(r.projectId)),financialEntries:all('financialEntries').filter(r=>ids.has(r.projectId)),changeOrders:all('changeOrders').filter(r=>ids.has(r.projectId)),statusUpdates:all('statusUpdates').filter(r=>ids.has(r.projectId)),myTaskIds:assignments.forActor(actor).map(t=>t.id),tasks:all('tasks').filter(r=>ids.has(r.projectId)),raid:all('raid').filter(r=>ids.has(r.projectId)),workstreams:all('workstreams').filter(r=>ids.has(r.projectId))});
  }
- if(url.pathname==='/api/demo'&&req.method==='DELETE'){auth.admin(actor);db.exec('BEGIN');try{const userRecords=types.filter(k=>k!=='projects').flatMap(all).filter(r=>!r.demo);const retainedTasks=new Set(userRecords.filter(r=>r.projectId).flatMap(r=>[r.parentId,...(r.dependsOn||[])]).filter(Boolean));let grew=true;while(grew){grew=false;for(const t of all('tasks'))if(retainedTasks.has(t.id))for(const id of [t.parentId,...(t.dependsOn||[])].filter(Boolean))if(!retainedTasks.has(id)){retainedTasks.add(id);grew=true;}}const retainedProjects=new Set([...userRecords,...all('tasks').filter(t=>retainedTasks.has(t.id))].map(r=>r.projectId));const retainedStreams=new Set(userRecords.map(r=>r.workstreamId));for(const kind of types)for(const r of all(kind))if(r.demo){if((kind==='tasks'&&retainedTasks.has(r.id))||(kind==='projects'&&retainedProjects.has(r.id))||(kind==='workstreams'&&retainedStreams.has(r.id))){put(kind,{...r,demo:false,revision:r.revision+1});}else db.prepare('DELETE FROM records WHERE id=?').run(r.id);}auth.audit(actor,'demo.removed');db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}return send(200,{ok:true});}
+ if(url.pathname==='/api/demo'&&req.method==='DELETE'){auth.admin(actor);db.exec('BEGIN');try{const userRecords=types.filter(k=>k!=='projects').flatMap(all).filter(r=>!r.demo);const retainedTasks=new Set(userRecords.filter(r=>r.projectId).flatMap(r=>[r.parentId,...(r.dependsOn||[])]).filter(Boolean));let grew=true;while(grew){grew=false;for(const t of all('tasks'))if(retainedTasks.has(t.id))for(const id of [t.parentId,...(t.dependsOn||[])].filter(Boolean))if(!retainedTasks.has(id)){retainedTasks.add(id);grew=true;}}const retainedProjects=new Set([...userRecords,...all('tasks').filter(t=>retainedTasks.has(t.id))].map(r=>r.projectId));const retainedStreams=new Set(userRecords.map(r=>r.workstreamId));for(const kind of types)for(const r of all(kind))if(r.demo){if((kind==='tasks'&&retainedTasks.has(r.id))||(kind==='projects'&&retainedProjects.has(r.id))||(kind==='workstreams'&&(retainedStreams.has(r.id)||r.resourceDefault&&retainedProjects.has(r.projectId)))){put(kind,{...r,demo:false,revision:r.revision+1});}else db.prepare('DELETE FROM records WHERE id=?').run(r.id);}auth.audit(actor,'demo.removed');db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}return send(200,{ok:true});}
  const [, ,kind,id]=url.pathname.split('/');if(!types.includes(kind))return send(404,{error:'Not found'});
  if(req.method==='GET'&&id){const record=all(kind).find(r=>r.id===id);if(!record||!auth.canRead(actor,kind==='projects'?id:record.projectId))return send(404,{error:'Record not found'});return send(200,kind==='projects'?healthScoring.enrich({...record,health:health(record)}):record);}
  const input=await readJSON(req);
@@ -186,7 +201,7 @@ const server=http.createServer(async(req,res)=>{
  }
  if(r.due&&!/^\d{4}-\d{2}-\d{2}$/.test(r.due))return send(400,{error:'Use a valid due date'});
  if(kind==='tasks')return send(old?200:201,schedule.save(actor,input,old,r));
- auth.transaction(()=>{put(kind,r);if(kind==='projects'&&!old)auth.grantCreator(actor,r.id);auth.audit(actor,kind+(old?'.updated':'.created'),r.id,{projectId:kind==='projects'?r.id:r.projectId,revision:r.revision});});return send(old?200:201,r);
+ auth.transaction(()=>{put(kind,r);if(kind==='projects'&&!old){auth.grantCreator(actor,r.id);addResourceWorkstreams(r);}auth.audit(actor,kind+(old?'.updated':'.created'),r.id,{projectId:kind==='projects'?r.id:r.projectId,revision:r.revision});});return send(old?200:201,r);
  }
  return send(405,{error:'Method not allowed'});
  }

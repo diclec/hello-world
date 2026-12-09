@@ -166,3 +166,25 @@ test('LVC details preserve text identifiers and validate optional dates, choices
  assert.equal(updated.status,200);
  assert.deepEqual((await req(route)).data.lvc,{poNumber:'001-A',cablingStatus:'In Progress',singles:0,coiRequired:'Yes',plannedStartDate:'2026-12-12'});
 });
+
+test('resource workstreams are added to new projects and backfilled only once',async()=>{
+ const names=['Product Support','Project Managers','Vendors','IT Security','CFS','LVC','Network','Telecom'];
+ const created=(await req('projects','POST',projectData('Resource workstreams'))).data;
+ const streams=async()=> (await req('workspace')).data.workstreams.filter(w=>w.projectId===created.id);
+ const initial=await streams();
+ assert.deepEqual(initial.map(w=>w.name),names);
+ const existing=initial.find(w=>w.name==='Network');
+ await stop();
+ const database=new DatabaseSync(path.join(directory,'pmo.sqlite'));
+ try{
+  database.prepare('DELETE FROM records WHERE id=?').run('resource-workstreams-v1');
+  const remove=database.prepare('DELETE FROM records WHERE id=?');
+  for(const stream of initial)if(stream.id!==existing.id)remove.run(stream.id);
+ }finally{database.close();}
+ await start();
+ const backfilled=await streams();
+ assert.deepEqual(backfilled.map(w=>w.name).sort(),[...names].sort());
+ assert.equal(backfilled.find(w=>w.name==='Network').id,existing.id);
+ await stop();await start();
+ assert.deepEqual(await streams(),backfilled);
+});
