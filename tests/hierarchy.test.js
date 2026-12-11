@@ -242,3 +242,21 @@ test('IT closet assessments validate worksheet fields and follow project access'
  assert.equal((await req(route)).status,404);
 
 });
+
+test('location-only project creation stores independent suite details and weekly hours',async()=>{
+ const location={address:'100 Main Street',suites:[
+  {floor:'1',suite:'100',specialty:'Primary Care',providers:'0',siteContact:'Site contact',mainPhone:'555-0100',fax:'555-0101',hours:{Monday:'8 am–5 pm',Sunday:'Closed'}},
+  {floor:'2',suite:'200',providers:3,hours:{Tuesday:'9 am–6 pm'}}
+ ]};
+ assert.equal((await req('projects','POST',{location:{...location,suites:[{...location.suites[0],providers:-1}]}},manager)).status,400);
+ const created=await req('projects','POST',{location},manager);
+ assert.equal(created.status,201);
+ assert.equal(created.data.name,location.address);
+ assert.equal(created.data.status,'Draft');
+ assert.equal(created.data.location.suites[0].providers,0);
+ assert.equal(created.data.location.suites[0].hours.Sunday,'Closed');
+ assert.equal(created.data.location.suites[1].hours.Tuesday,'9 am–6 pm');
+ const saved=await req('projects/'+created.data.id,'PATCH',{revision:created.data.revision,location:{...location,address:'200 Main Street'}},manager);
+ assert.equal(saved.status,200);
+ assert.equal(saved.data.name,'200 Main Street');
+});

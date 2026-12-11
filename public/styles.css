@@ -187,3 +187,11 @@
 .project-subsection-links a{padding:8px 0}
 .lvc-subsection-links{padding-left:14px;border-left:2px solid var(--border)}
 .project-scope p{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.project-location-panel{margin-top:12px}
+.location-fields,.location-suite{min-width:0;border:1px solid var(--border);border-radius:8px;padding:12px}
+.location-fields>legend,.location-suite>legend,.location-suite>summary,.location-suite dt{font-weight:700}
+.location-suite{margin:12px 0}
+.location-suite>summary{cursor:pointer}
+.location-suite dd{margin:4px 0 0;overflow-wrap:anywhere}
+.location-suite h3,.location-suite h4{margin:14px 0 8px}

@@ -23,7 +23,7 @@ async function openPortfolioProject(page,name,portfolio='Unassigned projects'){a
  const theme=await page.evaluate(()=>({sidebar:getComputedStyle(document.querySelector('.sidebar')).backgroundColor,primary:getComputedStyle(document.querySelector('main h1')).color,button:getComputedStyle(document.querySelector('[data-create="projects"]')).backgroundColor,accent:getComputedStyle(document.querySelector('.sidebar .brand-pmo')).color,background:getComputedStyle(document.body).backgroundColor}));
  if(theme.sidebar!=='rgb(15, 23, 42)'||theme.primary!=='rgb(30, 58, 95)'||theme.button!=='rgb(37, 99, 235)'||theme.accent!=='rgb(56, 189, 248)'||theme.background!=='rgb(248, 250, 252)')throw Error('Executive Navy palette incorrect: '+JSON.stringify(theme));
  if(await page.locator('.portfolio-hero').count())throw Error('Fresh customer should be empty');
- await page.getByRole('button',{name:'New project'}).click();await page.getByLabel('Project name').fill('Customer project');await page.getByRole('button',{name:'Create project',exact:true}).click();await openPortfolioProject(page,'Customer project');
+ await page.getByRole('button',{name:'New project'}).click();await page.getByLabel('Location Address').fill('Customer project');await page.getByRole('button',{name:'Create project',exact:true}).click();await openPortfolioProject(page,'Customer project');
 
  // The server recalculates dependent schedule dates.
  await page.getByRole('heading',{name:'Scope',exact:true}).waitFor();
@@ -75,10 +75,20 @@ async function openPortfolioProject(page,name,portfolio='Unassigned projects'){a
  // Create from Home; directory pages contain only the shared table.
  await page.getByRole('button',{name:'New portfolio',exact:false}).click();await page.getByLabel('Portfolio name',{exact:true}).fill('Clinical transformation');await page.getByRole('button',{name:'Create portfolio',exact:true}).click();await page.getByText('Clinical transformation',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Portfolio Home',exact:true}).click();await page.getByRole('button',{name:'New program',exact:false}).click();await page.getByLabel('Program name',{exact:true}).fill('Connected care');await page.getByRole('button',{name:'Create program',exact:true}).click();await page.getByText('Connected care',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Portfolio Home',exact:true}).click();await page.getByRole('button',{name:'New project',exact:false}).click();await page.getByLabel('Project name').fill('Scoped delivery');await page.getByLabel('Portfolio (optional)').selectOption({label:'Clinical transformation'});await page.getByLabel('Program (optional)').selectOption({label:'Connected care'});await page.getByRole('button',{name:'Create project',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
+ await page.evaluate(async()=>{
+  const portfolioId=state.portfolios.find(row=>row.name==='Clinical transformation').id;
+  const programId=state.programs.find(row=>row.name==='Connected care').id;
+  await api('projects','POST',{portfolioId,programId,location:{address:'Scoped delivery',suites:[]}});
+  await load();
+ });
  await page.getByRole('button',{name:'Projects',exact:true}).click();await page.getByText('Scoped delivery',{exact:true}).waitFor();if(await page.locator('.overview-ledger tbody button[data-project]').count()!==2)throw Error('Project directory should include all accessible projects');
  await page.getByRole('button',{name:'Portfolio Home',exact:true}).click();await page.getByRole('button',{name:'New portfolio',exact:false}).click();await page.getByLabel('Portfolio name',{exact:true}).fill('Enterprise technology');await page.getByRole('button',{name:'Create portfolio',exact:true}).click();await page.getByText('Enterprise technology',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Portfolio Home',exact:true}).click();await page.getByRole('button',{name:'New project',exact:false}).click();await page.getByLabel('Project name').fill('Beta delivery');await page.getByLabel('Portfolio (optional)').selectOption({label:'Enterprise technology'});await page.getByRole('button',{name:'Create project',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await page.getByRole('button',{name:'Projects',exact:true}).click();await page.getByText('Beta delivery',{exact:true}).waitFor();
+ await page.evaluate(async()=>{
+  const portfolioId=state.portfolios.find(row=>row.name==='Enterprise technology').id;
+  const programId='';
+  await api('projects','POST',{portfolioId,programId,location:{address:'Beta delivery',suites:[]}});
+  await load();
+ });await page.getByRole('button',{name:'Projects',exact:true}).click();await page.getByText('Beta delivery',{exact:true}).waitFor();
  await page.getByText('Scoped delivery',{exact:true}).click();await page.locator('.project-page-context summary').click();await page.getByRole('button',{name:'Edit project',exact:true}).click();await page.getByLabel('Portfolio (optional)').selectOption({label:'Enterprise technology'});if(await page.getByLabel('Program (optional)').inputValue()!=='')throw Error('Program was not cleared on portfolio change');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await page.getByRole('button',{name:'Back to projects'}).click();if(await page.locator('.overview-ledger tbody button[data-project]').count()!==3)throw Error('Project directory lost accessible projects after move');
  await page.getByRole('button',{name:'Portfolios',exact:true}).click();await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Portfolio page overflows mobile');await page.setViewportSize({width:1440,height:1000});
 

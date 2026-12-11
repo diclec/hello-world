@@ -12,6 +12,7 @@ import { createHealth } from './health.js';
 import { createAssistant } from './assistant.js';
 import './public/stages-core.js';
 import './public/project-registers.js';
+import './public/project-location.js';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATA_DIR || path.join(root,'.data'); mkdirSync(dataDir,{recursive:true,mode:0o700});
 const db = new DatabaseSync(path.join(dataDir,'pmo.sqlite')); db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL);');
@@ -183,6 +184,39 @@ const server=http.createServer(async(req,res)=>{
  r.name=[r.assessment.practiceName,r.assessment.room].filter(Boolean).join(' · ');
  r.owner=r.assessment.assessorName||'';
  }
+ if(kind==='projects'&&Object.hasOwn(input,'location')){
+ const location=input.location;
+ if(!location||typeof location.address!=='string'||!location.address.trim()||location.address.length>240||!Array.isArray(location.suites))return send(400,{error:'Enter a valid location address and suite list'});
+ const suites=[];
+ for(const suite of location.suites){
+  if(!suite||typeof suite.suite!=='string'||!suite.suite.trim()||!suite.hours||typeof suite.hours!=='object'||Array.isArray(suite.hours))return send(400,{error:'Enter a suite for each set of location details'});
+  const clean={hours:{}};
+  for(const [key,label,type] of PmoLocation.suiteFields){
+   const value=suite[key]??'';
+   if(type==='number'){
+    if(value==='')continue;
+    if((typeof value!=='number'&&(typeof value!=='string'||!/^\d+$/.test(value)))||!Number.isSafeInteger(Number(value))||Number(value)<0)return send(400,{error:'Enter a nonnegative whole number of providers'});
+    clean[key]=Number(value);
+   }else{
+    if(typeof value!=='string'||value.length>240)return send(400,{error:'Invalid '+label});
+    clean[key]=value.trim();
+   }
+  }
+  for(const day of PmoLocation.days){
+   const value=suite.hours[day]??'';
+   if(typeof value!=='string'||value.length>240)return send(400,{error:'Invalid hours for '+day});
+   clean.hours[day]=value.trim();
+  }
+  suites.push(clean);
+ }
+ r.location={address:location.address.trim(),suites};
+ if(!old||(!Object.hasOwn(input,'name')&&old.name===old.location?.address))r.name=r.location.address;
+ if(!old){
+  r.status??='Draft';
+  r.budget??=0;
+  r.forecast??=0;
+ }
+ }
  if(typeof r.name!=='string'||!r.name.trim())return send(400,{error:'A name is required'});r.name=r.name.trim().slice(0,240);
  if(kind==='resourceCatalog'){
  if(r.projectId!==undefined||r.workstreamId!==undefined)return send(400,{error:'Assign the resource separately'});
@@ -269,7 +303,7 @@ const server=http.createServer(async(req,res)=>{
  }
  return send(405,{error:'Method not allowed'});
  }
- const file=url.pathname==='/'?'index.html':url.pathname.slice(1);if(!['index.html','app.js','identity.js','portfolios.js','overview.js','my-work.js','financials.js','health-core.js','health-settings.js','assistant.js','schedule-core.js','schedule.js','stages-core.js','project-registers.js','styles.css'].includes(file)){res.writeHead(404);return res.end('Not found');}
+ const file=url.pathname==='/'?'index.html':url.pathname.slice(1);if(!['index.html','app.js','identity.js','portfolios.js','overview.js','my-work.js','financials.js','health-core.js','health-settings.js','assistant.js','schedule-core.js','schedule.js','stages-core.js','project-registers.js','project-location.js','styles.css'].includes(file)){res.writeHead(404);return res.end('Not found');}
  res.writeHead(200,{'Content-Type':file.endsWith('.css')?'text/css':file.endsWith('.js')?'text/javascript':'text/html','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"});res.end(readFileSync(path.join(root,'public',file)));
  }catch(e){send(e.status||(e instanceof SyntaxError?400:500),{error:e.status?e.message:e instanceof SyntaxError?'Invalid JSON':'Request failed'});}
 });
