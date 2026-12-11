@@ -186,7 +186,6 @@
 .project-subsection-links{flex-shrink:0;gap:18px;margin-bottom:8px}
 .project-subsection-links a{padding:8px 0}
 .lvc-subsection-links{padding-left:14px;border-left:2px solid var(--border)}
-.project-scope p{white-space:pre-wrap;overflow-wrap:anywhere}
 
 .project-location-panel{margin-top:12px}
 .location-fields,.location-suite{min-width:0;border:1px solid var(--border);border-radius:8px;padding:12px}

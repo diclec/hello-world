@@ -10,23 +10,24 @@ async function api(route,method='GET',body){const r=await fetch('/api/'+route,{m
 function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('visible');setTimeout(()=>$('#toast').classList.remove('visible'),3500);}
 async function load(){try{state=await api('workspace');resetAssistant();normalizeScope();restoreProjectRoute();render();}catch(e){toast(e.message);}}
 function nav(name){if(location.hash.startsWith('#/projects/'))history.pushState(null,'',location.pathname+location.search);if(['Portfolios','Programs','Projects'].includes(name)){scopePortfolio='';scopeProgram='';projectViewFilter='all';healthFilter='All health';categoryFilter='All categories';}page=name;selected=null;query='';render();if(name==='Administration')openAdmin();}
-const projectSections={scope:'Scope','status-updates':'Status',resources:'Resources',modalities:'Modalities',applications:'Applications',raid:'RAID Log',financials:'Financials',schedule:'Schedule'};
+const projectLanding='location-details';
+const projectSections={[projectLanding]:'Location Details','status-updates':'Status',resources:'Resources',modalities:'Modalities',applications:'Applications',raid:'RAID Log',financials:'Financials',schedule:'Schedule'};
 const resourceSubsections=['product-support','project-managers','it-security','cfs','lvc','networks','telecom','vendors'];
 const resourceRoutes=Object.fromEntries(resourceSubsections.map(section=>['resources/'+section,PmoProjectRegisters[section]]));
 const assessmentRoute='resources/lvc/it-closet-assessment';
 const projectRoutes={...projectSections,...resourceRoutes,[assessmentRoute]:PmoProjectRegisters['it-closet-assessment']};
 const projectRouteAliases={
- overview:'scope',stages:'scope',workstreams:'scope',transparencies:'scope',escalations:'scope',
+ scope:projectLanding,overview:projectLanding,stages:projectLanding,workstreams:projectLanding,transparencies:projectLanding,escalations:projectLanding,
  'change-orders':'financials','it-closet-assessment':assessmentRoute,
  ...Object.fromEntries(resourceSubsections.map(section=>[section,'resources/'+section]))
 };
-function projectURL(id,section='scope'){return '#/projects/'+encodeURIComponent(id)+'/'+section;}
+function projectURL(id,section=projectLanding){return '#/projects/'+encodeURIComponent(id)+'/'+section;}
 function restoreProjectRoute(){
  if(!location.hash.startsWith('#/projects/'))return;
  const match=location.hash.match(/^#\/projects\/([^/]+)(?:\/(.+))?$/);
  let id;try{id=match&&decodeURIComponent(match[1]);}catch{}
  page='Projects';selected=null;tab='Overview';
- const requested=match?.[2]||'scope';
+ const requested=match?.[2]||projectLanding;
  const section=Object.hasOwn(projectRouteAliases,requested)?projectRouteAliases[requested]:requested;
  if(!id||!state.projects.some(p=>p.id===id)||!Object.hasOwn(projectRoutes,section)){toast('Project page unavailable');return;}
  selected=id;tab=projectRoutes[section];
@@ -92,7 +93,7 @@ function projectDetail(){
  const header=heading(esc(tab.toUpperCase()),esc(p.name),esc(p.description),`<button class="button" data-edit-project="${p.id}">Edit project</button><button class="primary" data-create="tasks">＋ Add task</button>`)+`<div class="project-summary">${projectHealthIcon(p)}<span>${esc(p.status)}</span><span>${avatar(p.owner)} ${esc(p.owner)}</span><span>Portfolio Name · ${esc(state.portfolios.find(portfolio=>portfolio.id===p.portfolioId)?.name||'Unassigned')}</span><span>Program Name · ${esc(projectProgramName(p))}</span><span>Project Name · ${esc(p.name)}</span><span>Target: ${esc(p.target||'Not set')}</span><span>Budget: ${fullMoney(p.budget,p.currency)} ${esc(p.currency)}</span></div>`;
  const section=current.split('/').at(-1);
  const content=Object.hasOwn(PmoProjectRegisters,section)?projectSectionRegister(p,section):
-  current==='scope'?`<section class="panel padded project-scope" aria-labelledby="project-scope-title"><h2 id="project-scope-title">Scope</h2><p>${esc(p.description||'No scope recorded yet.')}</p></section>${projectLocationPanel(p)}`:
+  current===projectLanding?projectLocationPanel(p):
   current==='status-updates'?projectStatusPanel(p):
   current==='resources'?projectRegisterPanel('resources'):
   current==='schedule'?schedulePanel():

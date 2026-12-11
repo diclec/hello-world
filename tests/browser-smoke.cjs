@@ -26,8 +26,8 @@ async function openPortfolioProject(page,name,portfolio='Unassigned projects'){a
  await page.getByRole('button',{name:'New project'}).click();await page.getByLabel('Location Address').fill('Customer project');await page.getByRole('button',{name:'Create project',exact:true}).click();await openPortfolioProject(page,'Customer project');
 
  // The server recalculates dependent schedule dates.
- await page.getByRole('heading',{name:'Scope',exact:true}).waitFor();
- if(!page.url().endsWith('/scope'))throw Error('Project did not default to Scope');
+ await page.getByRole('heading',{name:'Location Details',exact:true}).waitFor();
+ if(!page.url().endsWith('/location-details'))throw Error('Project did not default to Location Details');
  await openProjectSection(page,'Schedule');
  const compactSchedule=await page.evaluate(()=>({open:document.querySelector('.project-page-context').open,top:document.querySelector('.schedule-panel').getBoundingClientRect().top,bar:document.querySelector('.topbar').getBoundingClientRect().height}));if(compactSchedule.open||compactSchedule.top>160||compactSchedule.bar!==0)throw Error('Schedule did not open at the top with context collapsed');await page.locator('.project-page-context summary').click();await page.getByRole('heading',{name:'Customer project',exact:true}).waitFor();await page.locator('.project-page-context summary').click();
 
@@ -175,10 +175,10 @@ async function openPortfolioProject(page,name,portfolio='Unassigned projects'){a
  });
  await page.getByRole('button',{name:'Projects',exact:true}).click();const statusRow=page.locator('.overview-ledger tbody tr').filter({hasText:'Customer project'});if(await statusRow.locator('.project-latest-status').evaluate(el=>el.open))throw Error('Project status should be collapsed by default');await statusRow.locator('.project-latest-status summary').click();await statusRow.getByText('Delivery is on track',{exact:true}).waitFor();await statusRow.locator('.project-latest-status summary').click();if(await statusRow.getByText('Delivery is on track',{exact:true}).isVisible())throw Error('Project status did not collapse');if(await statusRow.getByText('Planning underway',{exact:true}).count())throw Error('Earlier status displayed as latest');
  await page.locator('main').getByText('Customer project',{exact:true}).click();
- await page.getByRole('heading',{name:'Scope',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Location Details',exact:true}).waitFor();
  const projectLanding=page.url();
  const topSections=await page.getByRole('navigation',{name:'Project sections',exact:true}).getByRole('link').allTextContents();
- if(topSections.join('|')!=='Scope|Status|Resources|Modalities|Applications|RAID Log|Financials|Schedule')throw Error('Project section order incorrect');
+ if(topSections.join('|')!=='Location Details|Status|Resources|Modalities|Applications|RAID Log|Financials|Schedule')throw Error('Project section order incorrect');
  await openProjectSection(page,'Resources');
  const subsections=await page.getByRole('navigation',{name:'Resource subsections'}).getByRole('link').allTextContents();
  if(subsections.join('|')!=='Product Support|Project Managers|IT Security|CFS|LVC|Networks|Telecom|Vendors')throw Error('Resource subsection order incorrect');
@@ -187,7 +187,7 @@ async function openPortfolioProject(page,name,portfolio='Unassigned projects'){a
  await page.waitForURL('**/resources/lvc/it-closet-assessment');
  await page.reload();
  await page.getByRole('heading',{name:'IT Closet Assessment',exact:true}).waitFor();
- await page.goto(projectLanding.replace(/\/scope$/,'/status-updates'));
+ await page.goto(projectLanding.replace(/\/location-details$/,'/status-updates'));
  await page.getByRole('heading',{name:'Status',exact:true}).waitFor();
  await page.getByText('Delivery is on track',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Resources',exact:true}).click();
