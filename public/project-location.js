@@ -16,10 +16,21 @@ function projectLocationPanel(project) {
   const editable = ['admin', 'manager'].includes(identity.role) && project.status !== 'Closed';
   const suites = (location?.suites || []).map(suite => `<details class="location-suite">
     <summary>${esc(suite.suite)}${suite.floor ? ' · ' + esc(suite.floor) : ''}</summary>
-    <dl class="form-grid">${PmoLocation.suiteFields.slice(2).map(([key, label]) =>
-      `<div><dt>${label}</dt><dd>${esc(suite[key] ?? '—') || '—'}</dd></div>`).join('')}</dl>
-    <h4>Hours of Operation</h4>
-    <dl class="form-grid">${PmoLocation.days.map(day => `<div><dt>${day}</dt><dd>${esc(suite.hours?.[day] || '—')}</dd></div>`).join('')}</dl>
+    <div class="table-scroll location-suite-scroll" tabindex="0" role="region" aria-label="Suite ${esc(suite.suite)} details">
+      <table class="location-suite-table"><colgroup span="${PmoLocation.suiteFields.length - 2}"></colgroup><colgroup span="${PmoLocation.days.length}"></colgroup>
+        <thead>
+          <tr>
+            ${PmoLocation.suiteFields.slice(2).map(([, label]) => `<th scope="col" rowspan="2">${label}</th>`).join('')}
+            <th scope="colgroup" colspan="${PmoLocation.days.length}">Hours of Operation</th>
+          </tr>
+          <tr>${PmoLocation.days.map(day => `<th scope="col">${day}</th>`).join('')}</tr>
+        </thead>
+        <tbody><tr>
+          ${PmoLocation.suiteFields.slice(2).map(([key]) => `<td>${esc(suite[key] ?? '—') || '—'}</td>`).join('')}
+          ${PmoLocation.days.map(day => `<td>${esc(suite.hours?.[day] || '—')}</td>`).join('')}
+        </tr></tbody>
+      </table>
+    </div>
   </details>`).join('');
   return `<section class="panel padded project-location-panel" aria-labelledby="project-location-title">
     <div class="section-heading"><h2 id="project-location-title">Location Details</h2>
