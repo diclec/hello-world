@@ -150,15 +150,58 @@ function bindProjectSectionRegister() {
   links.scrollLeft += Math.max(0, active.getBoundingClientRect().right - links.getBoundingClientRect().right);
 }
 
+function closetAssessmentWorksheet(values, readOnly) {
+  const renderFields = keys => registerFormFields(
+    Object.fromEntries(keys.map(key => [key, PmoClosetAssessmentFields[key]])), values, readOnly
+  );
+  const blocks = [
+    [
+      ['assessorName', 'assessorEmail'],
+      ['practiceName'],
+      ['practiceAddress'],
+      ['specialty'],
+      ['closetType', 'floor', 'suite', 'room'],
+      ['comments']
+    ],
+    [
+      ['rackType', 'rackQuantity'],
+      ['rackUnits'],
+      ['grounded'],
+      ['width', 'length', 'height'],
+      ['dedicatedCooling', 'coolingType', 'otherCooling']
+    ],
+    [
+      ['l520Available', 'l520Quantity'],
+      ['l520Locations'],
+      ['five20Available', 'five20Quantity'],
+      ['five20Locations']
+    ],
+    [
+      ['fireRatedPlywood'],
+      ['wallSpace'],
+      ['wallSpaceAmount'],
+      ['condition'],
+      ['remediationRequired'],
+      ['remediationNotes']
+    ]
+  ];
+  return `<div class="closet-worksheet-heading">
+    <h2>Legacy IT Closet Assessment</h2>
+    ${renderFields(['assessmentDate'])}
+  </div>
+  ${blocks.map((rows, index) => `<div class="closet-worksheet-block" role="group" aria-label="${Object.keys(PmoClosetAssessmentGroups)[index]}">
+    ${rows.map(keys => `<div class="closet-worksheet-row">${renderFields(keys)}</div>`).join('')}
+  </div>`).join('')}
+  <p class="closet-worksheet-reminder">Please remember to take still photos of each closet from multiple angles.</p>`;
+}
+
 function projectSectionEntryForm(projectId, section, entry) {
   const dialog = $('#modal');
   const assessment = section === 'it-closet-assessment';
   const readOnly = assessment && (identity.role === 'viewer' || state.projects.find(project => project.id === projectId)?.status === 'Closed');
-  const assessmentFields = assessment ? Object.entries(PmoClosetAssessmentGroups).map(([group, fields]) =>
-    `<fieldset class="closet-assessment-group"><legend>${esc(group)}</legend><div class="form-grid">${registerFormFields(fields, entry?.assessment, readOnly)}</div></fieldset>`).join('') : '';
-  dialog.innerHTML = `<form id="project-section-entry-form">
-    <div class="modal-heading"><div><div class="eyebrow">${PmoProjectRegisters[section]}</div><h2>${assessment ? readOnly ? 'View assessment' : entry ? 'Edit assessment' : 'New assessment' : entry ? 'Edit entry' : 'New entry'}</h2></div></div>
-    ${assessment ? `${assessmentFields}<p>Take still photos of each closet from multiple angles.</p>` : `
+  dialog.innerHTML = `<form id="project-section-entry-form"${assessment ? ' class="closet-worksheet" aria-label="Legacy IT Closet Assessment"' : ''}>
+    ${assessment ? closetAssessmentWorksheet(entry?.assessment, readOnly) : `
+    <div class="modal-heading"><div><div class="eyebrow">${PmoProjectRegisters[section]}</div><h2>${entry ? 'Edit entry' : 'New entry'}</h2></div></div>
     ${field('Name', 'name', entry?.name, 'text', true)}
     ${field('Owner or contact', 'owner', entry?.owner)}
     ${section === 'lvc' ? `<div class="form-grid">${registerFormFields(PmoLvcFields, entry?.lvc)}</div>` : ''}

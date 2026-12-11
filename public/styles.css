@@ -162,7 +162,23 @@
 .lvc-table th small{display:block;font-weight:400}
 .lvc-table td.lvc-notes{min-width:220px;white-space:pre-wrap}
 
-.closet-assessment-group{min-width:0;margin:0 0 16px;padding:12px;border:1px solid var(--border);border-radius:8px}
-.closet-assessment-group legend{padding:0 6px;font-weight:700}
-.closet-assessment-value{min-width:0;overflow-wrap:anywhere}
-.closet-assessment-value div{white-space:pre-wrap}
+#modal:has(.closet-worksheet){max-width:850px;border-radius:4px;background:white}
+#modal .closet-worksheet{padding:26px 30px;color:#202020}
+.closet-worksheet-heading{display:flex;justify-content:space-between;align-items:baseline;gap:20px;margin-bottom:22px}
+.closet-worksheet-heading h2{margin:0;font-size:17px;color:#171717}
+.closet-worksheet-block{display:grid;gap:4px;margin-bottom:15px}
+.closet-worksheet-row{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:14px;row-gap:4px}
+#modal .closet-worksheet label,.closet-assessment-value{display:flex;flex:1 1 auto;min-width:0;flex-direction:row;align-items:baseline;gap:7px;margin:0;color:inherit;font-size:12px;font-weight:500}
+#modal .closet-worksheet-heading label{flex:0 0 auto}
+#modal .closet-worksheet :is(input,select,textarea),.closet-assessment-value div{flex:1 1 0;min-width:60px;width:auto;border:0;border-bottom:1px solid #707070;border-radius:0;padding:4px;color:#171717;background:#fff;font-size:12px}
+#modal .closet-worksheet input[type=date]{min-width:132px}
+#modal .closet-worksheet :is(input,select,textarea):focus-visible{outline:2px solid var(--action);outline-offset:1px}
+#modal .closet-worksheet textarea{min-height:45px}
+.closet-assessment-value div{overflow-wrap:anywhere;white-space:pre-wrap}
+.closet-worksheet-reminder{margin:22px 0 12px;text-transform:uppercase;text-decoration:underline;font-size:11px;font-weight:700}
+@media(max-width:620px){
+ #modal .closet-worksheet{padding:18px}
+ .closet-worksheet-heading{flex-wrap:wrap;gap:8px;margin-bottom:14px}
+ .closet-worksheet-row{column-gap:10px}
+ #modal .closet-worksheet label,.closet-assessment-value{flex-basis:100%}
+}
