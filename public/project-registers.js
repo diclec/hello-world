@@ -145,9 +145,10 @@ function bindProjectSectionRegister() {
   register.querySelectorAll('[data-edit-section-entry]').forEach(button => {
     button.onclick = () => projectSectionEntryForm(projectId, section, state.projectSectionEntries.find(entry => entry.id === button.dataset.editSectionEntry));
   });
-  const active = $('.project-section-links [aria-current="page"]');
-  const links = active.parentElement;
-  links.scrollLeft += Math.max(0, active.getBoundingClientRect().right - links.getBoundingClientRect().right);
+  document.querySelectorAll('.project-subsection-links .active').forEach(active => {
+    const links = active.parentElement;
+    links.scrollLeft += Math.max(0, active.getBoundingClientRect().right - links.getBoundingClientRect().right);
+  });
 }
 
 function closetAssessmentWorksheet(values, readOnly) {

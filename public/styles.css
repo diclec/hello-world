@@ -182,3 +182,8 @@
  .closet-worksheet-row{column-gap:10px}
  #modal .closet-worksheet label,.closet-assessment-value{flex-basis:100%}
 }
+
+.project-subsection-links{flex-shrink:0;gap:18px;margin-bottom:8px}
+.project-subsection-links a{padding:8px 0}
+.lvc-subsection-links{padding-left:14px;border-left:2px solid var(--border)}
+.project-scope p{white-space:pre-wrap;overflow-wrap:anywhere}
