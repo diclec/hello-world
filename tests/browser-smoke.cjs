@@ -178,7 +178,7 @@ async function openPortfolioProject(page,name,portfolio='Unassigned projects'){a
  await page.getByRole('heading',{name:'Scope',exact:true}).waitFor();
  const projectLanding=page.url();
  const topSections=await page.getByRole('navigation',{name:'Project sections',exact:true}).getByRole('link').allTextContents();
- if(topSections.join('|')!=='Scope|Resources|Modalities|Applications|RAID Log|Financials|Schedule')throw Error('Project section order incorrect');
+ if(topSections.join('|')!=='Scope|Status|Resources|Modalities|Applications|RAID Log|Financials|Schedule')throw Error('Project section order incorrect');
  await openProjectSection(page,'Resources');
  const subsections=await page.getByRole('navigation',{name:'Resource subsections'}).getByRole('link').allTextContents();
  if(subsections.join('|')!=='Product Support|Project Managers|IT Security|CFS|LVC|Networks|Telecom|Vendors')throw Error('Resource subsection order incorrect');
@@ -188,7 +188,8 @@ async function openPortfolioProject(page,name,portfolio='Unassigned projects'){a
  await page.reload();
  await page.getByRole('heading',{name:'IT Closet Assessment',exact:true}).waitFor();
  await page.goto(projectLanding.replace(/\/scope$/,'/status-updates'));
- await page.waitForURL('**/scope');
+ await page.getByRole('heading',{name:'Status',exact:true}).waitFor();
+ await page.getByText('Delivery is on track',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Resources',exact:true}).click();
  await page.getByRole('button',{name:'+New Resource',exact:true}).click();
  if(await page.locator('#record-form [name=projectId]').count())throw Error('New resource form asks for a project');

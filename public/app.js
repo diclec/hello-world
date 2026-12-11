@@ -10,13 +10,13 @@ async function api(route,method='GET',body){const r=await fetch('/api/'+route,{m
 function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('visible');setTimeout(()=>$('#toast').classList.remove('visible'),3500);}
 async function load(){try{state=await api('workspace');resetAssistant();normalizeScope();restoreProjectRoute();render();}catch(e){toast(e.message);}}
 function nav(name){if(location.hash.startsWith('#/projects/'))history.pushState(null,'',location.pathname+location.search);if(['Portfolios','Programs','Projects'].includes(name)){scopePortfolio='';scopeProgram='';projectViewFilter='all';healthFilter='All health';categoryFilter='All categories';}page=name;selected=null;query='';render();if(name==='Administration')openAdmin();}
-const projectSections={scope:'Scope',resources:'Resources',modalities:'Modalities',applications:'Applications',raid:'RAID Log',financials:'Financials',schedule:'Schedule'};
+const projectSections={scope:'Scope','status-updates':'Status',resources:'Resources',modalities:'Modalities',applications:'Applications',raid:'RAID Log',financials:'Financials',schedule:'Schedule'};
 const resourceSubsections=['product-support','project-managers','it-security','cfs','lvc','networks','telecom','vendors'];
 const resourceRoutes=Object.fromEntries(resourceSubsections.map(section=>['resources/'+section,PmoProjectRegisters[section]]));
 const assessmentRoute='resources/lvc/it-closet-assessment';
 const projectRoutes={...projectSections,...resourceRoutes,[assessmentRoute]:PmoProjectRegisters['it-closet-assessment']};
 const projectRouteAliases={
- overview:'scope','status-updates':'scope',stages:'scope',workstreams:'scope',transparencies:'scope',escalations:'scope',
+ overview:'scope',stages:'scope',workstreams:'scope',transparencies:'scope',escalations:'scope',
  'change-orders':'financials','it-closet-assessment':assessmentRoute,
  ...Object.fromEntries(resourceSubsections.map(section=>[section,'resources/'+section]))
 };
@@ -58,7 +58,23 @@ function projectStatusAge(projectId,now=Date.now()){
 function statusAgeIcon(projectId){const age=projectStatusAge(projectId);return `<span class="status-age-icon status-age-${age.level}" data-status-age-project="${projectId}" role="img" aria-label="${age.label}" title="${age.label}">${age.symbol}</span>`;}
 setInterval(()=>{if(identity)document.querySelectorAll('[data-status-age-project]').forEach(el=>el.outerHTML=statusAgeIcon(el.dataset.statusAgeProject));},60000);
 function projectsPage(){return `<section class="project-actions" aria-label="Project filters"><label class="project-portfolio-filter">Portfolio Name<select id="project-portfolio-filter" aria-label="Filter by Portfolio Name">${options([{id:'',name:'All portfolios'},...state.portfolios,{id:'unassigned',name:'Unassigned'}],scopePortfolio)}</select></label>${creationActions('projects')}</section>`+directoryLedger('projects');}
-function projectRecordPanel(kind){if(kind==='statusUpdates'){const reports=statusReports(selected);return `<section class="panel padded" aria-label="Status report ledger"><div class="section-heading"><h2 aria-label="Status">Status${statusAgeIcon(selected)}</h2><button class="primary" data-create="statusUpdates">+Latest Status</button></div><div class="status-ledger-scroll"><table class="status-ledger-table"><thead><tr><th scope="col">Date</th><th scope="col">Status</th></tr></thead><tbody>${reports.map(r=>`<tr data-status-report="${r.id}"><td><button class="text-button" data-project-record="${r.id}" data-kind="statusUpdates" title="Edit status report dated ${esc(statusReportDate(r))}">${esc(statusReportDate(r))}</button></td><td>${esc(r.description)}</td></tr>`).join('')||'<tr><td colspan="2" class="empty">No status reports yet.</td></tr>'}</tbody></table></div></section>`;}const change=kind==='changeOrders',records=change?(state[kind]||[]).filter(r=>r.projectId===selected).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id)):statusReports(selected);return `<section class="panel padded" aria-label="${change?'Change orders':'Status report ledger'}"><div class="section-heading"><h2 aria-label="${change?'Change orders':'Status'}">${change?'Change orders':'Status'}${change?'':statusAgeIcon(selected)}</h2>${change?'':`<button class="primary" data-create="${kind}">+Latest Status</button>`}</div>${records.map(r=>`<article class="project-record" ${change?'':`data-status-report="${r.id}"`}><button class="text-button" data-project-record="${r.id}" data-kind="${kind}">${esc(change?r.name:statusReportDate(r))}</button><small>Entered ${esc(new Date(r.createdAt).toLocaleString())}${change?' · '+esc(r.status):''}</small><p>${esc(r.description)}</p>${change?`<small>Budget impact: ${financialMoney(r.budgetImpact,state.projects.find(p=>p.id===selected).currency)} · Schedule impact: ${r.scheduleImpact} days</small>`:''}</article>`).join('')||'<p class="empty">No records yet.</p>'}</section>`;}
+function projectStatusPanel(project){
+ const reports=statusReports(project.id);
+ const editable=identity.role!=='viewer'&&project.status!=='Closed';
+ const rows=reports.map(report=>{
+  const date=esc(statusReportDate(report));
+  const dateCell=editable?`<button class="text-button" data-project-record="${esc(report.id)}" data-kind="statusUpdates" title="Edit status report dated ${date}">${date}</button>`:date;
+  return `<tr data-status-report="${esc(report.id)}"><td>${dateCell}</td><td>${esc(report.description)}</td></tr>`;
+ }).join('');
+ return `<section class="panel padded" aria-label="Status report ledger">
+  <div class="section-heading"><h2 aria-label="Status">Status${statusAgeIcon(project.id)}</h2>${editable?'<button class="primary" data-create="statusUpdates">+Latest Status</button>':''}</div>
+  <div class="status-ledger-scroll"><table class="status-ledger-table">
+   <thead><tr><th scope="col">Date</th><th scope="col">Status</th></tr></thead>
+   <tbody>${rows||'<tr><td colspan="2" class="empty">No status reports yet.</td></tr>'}</tbody>
+  </table></div>
+ </section>`;
+}
+function projectRecordPanel(kind){const change=kind==='changeOrders',records=change?(state[kind]||[]).filter(r=>r.projectId===selected).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id)):statusReports(selected);return `<section class="panel padded" aria-label="${change?'Change orders':'Status report ledger'}"><div class="section-heading"><h2 aria-label="${change?'Change orders':'Status'}">${change?'Change orders':'Status'}${change?'':statusAgeIcon(selected)}</h2>${change?'':`<button class="primary" data-create="${kind}">+Latest Status</button>`}</div>${records.map(r=>`<article class="project-record" ${change?'':`data-status-report="${r.id}"`}><button class="text-button" data-project-record="${r.id}" data-kind="${kind}">${esc(change?r.name:statusReportDate(r))}</button><small>Entered ${esc(new Date(r.createdAt).toLocaleString())}${change?' · '+esc(r.status):''}</small><p>${esc(r.description)}</p>${change?`<small>Budget impact: ${financialMoney(r.budgetImpact,state.projects.find(p=>p.id===selected).currency)} · Schedule impact: ${r.scheduleImpact} days</small>`:''}</article>`).join('')||'<p class="empty">No records yet.</p>'}</section>`;}
 
 function projectSectionLinks(projectId, sections, current){
  return Object.entries(sections).map(([route,label])=>{
@@ -77,6 +93,7 @@ function projectDetail(){
  const section=current.split('/').at(-1);
  const content=Object.hasOwn(PmoProjectRegisters,section)?projectSectionRegister(p,section):
   current==='scope'?`<section class="panel padded project-scope" aria-labelledby="project-scope-title"><h2 id="project-scope-title">Scope</h2><p>${esc(p.description||'No scope recorded yet.')}</p></section>${projectLocationPanel(p)}`:
+  current==='status-updates'?projectStatusPanel(p):
   current==='resources'?projectRegisterPanel('resources'):
   current==='schedule'?schedulePanel():
   current==='raid'?raidPanel(state.raid.filter(r=>r.projectId===p.id),'RAID Log'):
