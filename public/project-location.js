@@ -15,7 +15,7 @@ function projectLocationPanel(project) {
   const location = project.location;
   const editable = ['admin', 'manager'].includes(identity.role) && project.status !== 'Closed';
   const suites = (location?.suites || []).map(suite => `<details class="location-suite">
-    <summary>Suite ${esc(suite.suite)}${suite.floor ? ' · Floor ' + esc(suite.floor) : ''}</summary>
+    <summary>${esc(suite.suite)}${suite.floor ? ' · ' + esc(suite.floor) : ''}</summary>
     <dl class="form-grid">${PmoLocation.suiteFields.slice(2).map(([key, label]) =>
       `<div><dt>${label}</dt><dd>${esc(suite[key] ?? '—') || '—'}</dd></div>`).join('')}</dl>
     <h4>Hours of Operation</h4>
