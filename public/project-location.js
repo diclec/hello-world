@@ -14,28 +14,24 @@ globalThis.PmoLocation = {
 function projectLocationPanel(project) {
   const location = project.location;
   const editable = ['admin', 'manager'].includes(identity.role) && project.status !== 'Closed';
-  const suites = (location?.suites || []).map(suite => `<details class="location-suite">
-    <summary>${esc(suite.suite)}${suite.floor ? ' · ' + esc(suite.floor) : ''}</summary>
-    <div class="table-scroll location-suite-scroll" tabindex="0" role="region" aria-label="Suite ${esc(suite.suite)} details">
-      <table class="location-suite-table"><colgroup span="${PmoLocation.suiteFields.length - 2}"></colgroup><colgroup span="${PmoLocation.days.length}"></colgroup>
-        <thead>
-          <tr>
-            ${PmoLocation.suiteFields.slice(2).map(([, label]) => `<th scope="col" rowspan="2">${label}</th>`).join('')}
-            <th scope="colgroup" colspan="${PmoLocation.days.length}">Hours of Operation</th>
-          </tr>
-          <tr>${PmoLocation.days.map(day => `<th scope="col">${day}</th>`).join('')}</tr>
-        </thead>
-        <tbody><tr>
-          ${PmoLocation.suiteFields.slice(2).map(([key]) => `<td>${esc(suite[key] ?? '—') || '—'}</td>`).join('')}
-          ${PmoLocation.days.map(day => `<td>${esc(suite.hours?.[day] || '—')}</td>`).join('')}
-        </tr></tbody>
-      </table>
-    </div>
-  </details>`).join('');
+  const {suiteFields, days} = PmoLocation;
+  const rows = (location?.suites || []).map(suite => `<tr>
+    ${suiteFields.map(([key]) => `<td>${esc(suite[key] ?? '—') || '—'}</td>`).join('')}
+    ${days.map(day => `<td>${esc(suite.hours?.[day] || '—')}</td>`).join('')}
+  </tr>`).join('');
+  const suites = rows ? `<div class="table-scroll location-suite-scroll" tabindex="0" role="region" aria-label="Location suites">
+    <table class="location-suite-table">
+      <thead><tr>
+        ${suiteFields.map(([, label]) => `<th scope="col">${label}</th>`).join('')}
+        ${days.map(day => `<th scope="col">${day}</th>`).join('')}
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>` : '<p class="muted">No suites added.</p>';
   return `<section class="panel padded project-location-panel" aria-labelledby="project-location-title">
     <div class="section-heading"><h2 id="project-location-title">Location Details</h2>
     ${editable ? '<button class="button" id="edit-project-location">Edit location details</button>' : ''}</div>
-    ${location ? `<p><strong>Location Address</strong> · ${esc(location.address)}</p>${suites || '<p class="muted">No suites added.</p>'}` : '<p class="muted">No location details recorded.</p>'}
+    ${location ? `<p><strong>Location Address</strong> · ${esc(location.address)}</p>${suites}` : '<p class="muted">No location details recorded.</p>'}
   </section>`;
 }
 

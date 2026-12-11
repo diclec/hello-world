@@ -190,12 +190,10 @@
 
 .project-location-panel{margin-top:12px}
 .location-fields,.location-suite{min-width:0;border:1px solid var(--border);border-radius:8px;padding:12px}
-.location-fields>legend,.location-suite>legend,.location-suite>summary{font-weight:700}
+.location-fields>legend,.location-suite>legend{font-weight:700}
 .location-suite{margin:12px 0}
-.location-suite>summary{cursor:pointer}
 .location-suite h3{margin:14px 0 8px}
 .location-suite-scroll{margin-top:10px}
 .location-suite-table{border-collapse:collapse}
 .location-suite-table :is(th,td){border:1px solid var(--border);padding:8px 10px;min-width:100px;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .location-suite-table th{background:#F1F5F9}
-.location-suite-table th[scope="colgroup"]{text-align:center}
