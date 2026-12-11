@@ -236,4 +236,9 @@ test('IT closet assessments validate worksheet fields and follow project access'
  assert.equal((await req(route,'PATCH',{revision:created.data.revision,assessment:{remediationRequired:'Yes'}},manager)).status,200);
  const saved=(await req(route,'GET',undefined,viewer)).data;
  assert.deepEqual(saved.assessment,{...assessment,l520Quantity:0,remediationRequired:'Yes'});
+ assert.equal((await req(route,'DELETE',{revision:saved.revision},viewer)).status,403);
+ assert.equal((await req(route,'DELETE',{revision:created.data.revision},manager)).status,409);
+ assert.equal((await req(route,'DELETE',{revision:saved.revision},manager)).status,200);
+ assert.equal((await req(route)).status,404);
+
 });

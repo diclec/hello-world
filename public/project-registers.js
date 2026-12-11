@@ -196,10 +196,50 @@ function closetAssessmentWorksheet(values, readOnly) {
   <p class="closet-worksheet-reminder">Please remember to take still photos of each closet from multiple angles.</p>`;
 }
 
+function bindAssessmentRemoval(dialog, entry) {
+  const remove = dialog.querySelector('#remove-assessment');
+  const footer = remove.parentElement;
+  const submit = footer.querySelector('[type="submit"]');
+  const confirmation = dialog.querySelector('#assessment-removal');
+  const cancel = confirmation.querySelector('#cancel-assessment-removal');
+  const confirm = confirmation.querySelector('#confirm-assessment-removal');
+  const errorMessage = dialog.querySelector('.form-error');
+
+  remove.onclick = () => {
+    if (submit.disabled) return;
+    submit.disabled = true;
+    footer.style.display = 'none';
+    errorMessage.textContent = '';
+    confirmation.hidden = false;
+    cancel.focus();
+  };
+  cancel.onclick = () => {
+    confirmation.hidden = true;
+    footer.style.display = '';
+    submit.disabled = false;
+    errorMessage.textContent = '';
+    remove.focus();
+  };
+  confirm.onclick = async () => {
+    confirm.disabled = cancel.disabled = true;
+    try {
+      await api('projectSectionEntries/' + encodeURIComponent(entry.id), 'DELETE', {revision: entry.revision});
+      dialog.close();
+      await load();
+      toast('Assessment removed');
+    } catch (error) {
+      errorMessage.textContent = error.message;
+    } finally {
+      confirm.disabled = cancel.disabled = false;
+    }
+  };
+}
+
 function projectSectionEntryForm(projectId, section, entry) {
   const dialog = $('#modal');
   const assessment = section === 'it-closet-assessment';
   const readOnly = assessment && (identity.role === 'viewer' || state.projects.find(project => project.id === projectId)?.status === 'Closed');
+  const removable = assessment && entry && !readOnly;
   dialog.innerHTML = `<form id="project-section-entry-form"${assessment ? ' class="closet-worksheet" aria-label="Legacy IT Closet Assessment"' : ''}>
     ${assessment ? closetAssessmentWorksheet(entry?.assessment, readOnly) : `
     <div class="modal-heading"><div><div class="eyebrow">${PmoProjectRegisters[section]}</div><h2>${entry ? 'Edit entry' : 'New entry'}</h2></div></div>
@@ -208,15 +248,24 @@ function projectSectionEntryForm(projectId, section, entry) {
     ${section === 'lvc' ? `<div class="form-grid">${registerFormFields(PmoLvcFields, entry?.lvc)}</div>` : ''}
     <label>Notes<textarea name="description" aria-label="Notes" rows="4" maxlength="10000">${esc(entry?.description)}</textarea></label>`}
     <p class="form-error" role="alert"></p>
-    <div class="modal-footer"><button class="button" type="button" id="cancel-section-entry">${readOnly ? 'Close' : 'Cancel'}</button>${readOnly ? '' : `<button class="primary" type="submit">${assessment ? 'Save assessment' : 'Save entry'}</button>`}</div>
+    <div class="modal-footer">${removable ? '<button class="danger" type="button" id="remove-assessment">Remove assessment</button>' : ''}<button class="button" type="button" id="cancel-section-entry">${readOnly ? 'Close' : 'Cancel'}</button>${readOnly ? '' : `<button class="primary" type="submit">${assessment ? 'Save assessment' : 'Save entry'}</button>`}</div>
+    ${removable ? `<div id="assessment-removal" hidden>
+      <p>Permanently remove <strong>${esc(entry.name)}</strong>?</p>
+      <div class="modal-footer">
+        <button class="button" type="button" id="cancel-assessment-removal">Keep assessment</button>
+        <button class="danger" type="button" id="confirm-assessment-removal">Confirm removal</button>
+      </div>
+    </div>` : ''}
   </form>`;
   dialog.showModal();
   $('#cancel-section-entry').onclick = () => dialog.close();
   if (readOnly) return;
+  if (removable) bindAssessmentRemoval(dialog, entry);
   $('#project-section-entry-form').onsubmit = async event => {
     event.preventDefault();
     const form = event.currentTarget;
     const submit = form.querySelector('[type="submit"]');
+    if (submit.disabled) return;
     const fields = Object.fromEntries(new FormData(form));
     const data = assessment ? {assessment: fields} : fields;
     if (section === 'lvc') {

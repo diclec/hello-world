@@ -116,6 +116,18 @@ const server=http.createServer(async(req,res)=>{
  auth.authorizeWrite(actor,kind,old,{});if(old.revision!==input.revision)return send(409,{error:'This assignment changed. Refresh and try again.'});
  auth.transaction(()=>{db.prepare("DELETE FROM records WHERE id=? AND kind='resources'").run(id);auth.audit(actor,'resources.deleted',id,{projectId:old.projectId,resourceId:old.resourceId||old.id});});return send(200,{ok:true});
  }
+ if(kind==='projectSectionEntries'&&id&&url.pathname==='/api/projectSectionEntries/'+id&&req.method==='DELETE'){
+ const assessment=all(kind).find(r=>r.id===id&&r.section==='it-closet-assessment');
+ if(!assessment)return send(404,{error:'IT Closet Assessment not found'});
+ auth.authorizeWrite(actor,kind,assessment,{});
+ if(get(assessment.projectId)?.status==='Closed')return send(409,{error:'Closed projects are read-only'});
+ if(assessment.revision!==input.revision)return send(409,{error:'This assessment changed. Refresh and try again.'});
+ auth.transaction(()=>{
+  remove(kind,id);
+  auth.audit(actor,'projectSectionEntries.deleted',id,{projectId:assessment.projectId,section:assessment.section,revision:assessment.revision});
+ });
+ return send(200,{ok:true});
+ }
  if(kind==='tasks'&&id&&req.method==='DELETE'){schedule.remove(actor,id,input);return send(200,{ok:true});}
  if(req.method==='POST'||req.method==='PATCH'){
  const old=id&&get(id);if(id&&(!old||!all(kind).some(r=>r.id===id)))return send(404,{error:'Record not found'});
