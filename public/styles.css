@@ -161,3 +161,8 @@
 .lvc-table th:first-child{position:sticky;left:0;min-width:150px;background:var(--surface)}
 .lvc-table th small{display:block;font-weight:400}
 .lvc-table td.lvc-notes{min-width:220px;white-space:pre-wrap}
+
+.closet-assessment-group{min-width:0;margin:0 0 16px;padding:12px;border:1px solid var(--border);border-radius:8px}
+.closet-assessment-group legend{padding:0 6px;font-weight:700}
+.closet-assessment-value{min-width:0;overflow-wrap:anywhere}
+.closet-assessment-value div{white-space:pre-wrap}

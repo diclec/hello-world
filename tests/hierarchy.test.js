@@ -222,3 +222,18 @@ test('bulk resource assignments validate every project, save atomically, and ski
   {...first,allocatedHours:8},{...second,allocatedHours:8}
  ]);
 });
+
+test('IT closet assessments validate worksheet fields and follow project access',async()=>{
+ const input={projectId:project.id,section:'it-closet-assessment'};
+ const assessment={practiceName:'Test practice',room:'101',assessmentDate:'2026-12-11',closetType:'MDF',l520Quantity:'0'};
+ assert.equal((await req('projectSectionEntries','POST',{...input,assessment:{...assessment,closetType:'Unknown'}},manager)).status,400);
+ assert.equal((await req('projectSectionEntries','POST',{...input,assessment},viewer)).status,403);
+ const created=await req('projectSectionEntries','POST',{...input,assessment},manager);
+ assert.equal(created.status,201);
+ assert.equal(created.data.name,'Test practice · 101');
+ assert.equal(created.data.assessment.l520Quantity,0);
+ const route='projectSectionEntries/'+created.data.id;
+ assert.equal((await req(route,'PATCH',{revision:created.data.revision,assessment:{remediationRequired:'Yes'}},manager)).status,200);
+ const saved=(await req(route,'GET',undefined,viewer)).data;
+ assert.deepEqual(saved.assessment,{...assessment,l520Quantity:0,remediationRequired:'Yes'});
+});

@@ -8,7 +8,8 @@ globalThis.PmoProjectRegisters = {
   cfs: 'CFS',
   lvc: 'LVC',
   networks: 'Networks',
-  telecom: 'Telecom'
+  telecom: 'Telecom',
+  'it-closet-assessment': 'IT Closet Assessment'
 };
 
 globalThis.PmoLvcFields = {
@@ -42,6 +43,52 @@ globalThis.PmoLvcFields = {
   vendorAsBuiltReceived: ['Vendor As-Built Received', 'yesNo']
 };
 
+globalThis.PmoClosetAssessmentGroups = {
+  'Assessment and location': {
+    assessmentDate: ['Assessment Date', 'date'],
+    assessorName: ['Assessor Name', 'text'],
+    assessorEmail: ['Assessor Email', 'email'],
+    practiceName: ['Practice Name', 'text'],
+    practiceAddress: ['Practice Address', 'text'],
+    specialty: ['Specialty', 'text'],
+    closetType: ['IT Closet Type', ['MDF', 'IDF']],
+    floor: ['Floor', 'text'],
+    suite: ['Suite #', 'text'],
+    room: ['Room #', 'text'],
+    comments: ['Comments', 'textarea']
+  },
+  'Rack, dimensions and cooling': {
+    rackType: ['Rack Type', ['Cabinet', '2 Pole', '4 Post', 'Drop-In']],
+    rackQuantity: ['Rack Quantity', 'text'],
+    rackUnits: ['Rack Units Available When Empty', 'text'],
+    grounded: ['Racks Grounded to a Central Busbar', 'yesNo'],
+    width: ['Closet Width (include units)', 'text'],
+    length: ['Closet Length (include units)', 'text'],
+    height: ['Closet Height (include units)', 'text'],
+    dedicatedCooling: ['Dedicated Cooling Exists', 'yesNo'],
+    coolingType: ['Cooling Type', ['Split', 'Building AC', 'Other']],
+    otherCooling: ['Other Cooling Details', 'text']
+  },
+  'Power receptacles': {
+    l520Available: ['NEMA L5-20R Available', 'yesNo'],
+    l520Quantity: ['NEMA L5-20R Quantity', 'number'],
+    l520Locations: ['NEMA L5-20R Locations', 'text'],
+    five20Available: ['NEMA 5-20R Available', 'yesNo'],
+    five20Quantity: ['NEMA 5-20R Quantity', 'number'],
+    five20Locations: ['NEMA 5-20R Locations', 'text']
+  },
+  'Condition and remediation': {
+    fireRatedPlywood: ['Fire-Rated Plywood on Walls', 'yesNo'],
+    wallSpace: ['Wall Space Available for Equipment Mounting', 'yesNo'],
+    wallSpaceAmount: ['Approximate Mounting Space (include units)', 'text'],
+    condition: ['Closet Condition', 'textarea'],
+    remediationRequired: ['Remediation Required Before Use', 'yesNo'],
+    remediationNotes: ['Remediation Details', 'textarea']
+  }
+};
+
+globalThis.PmoClosetAssessmentFields = Object.assign({}, ...Object.values(PmoClosetAssessmentGroups));
+
 globalThis.pmoLvcChoices = type => type === 'yesNo' ? ['Yes', 'No'] : Array.isArray(type) ? type : null;
 
 function lvcRegisterTable(entries, editable) {
@@ -59,13 +106,15 @@ function lvcRegisterTable(entries, editable) {
   </div>`;
 }
 
-function lvcFormFields(entry) {
-  return Object.entries(PmoLvcFields).map(([key, [label, type]]) => {
-    const value = entry?.lvc?.[key] ?? '';
+function registerFormFields(fields, values, readOnly = false) {
+  return Object.entries(fields).map(([key, [label, type]]) => {
+    const value = values?.[key] ?? '';
+    if (readOnly) return `<div class="closet-assessment-value"><strong>${esc(label)}</strong><div>${esc(value === '' ? '—' : value)}</div></div>`;
+    if (type === 'textarea') return `<label>${esc(label)}<textarea name="${key}" aria-label="${esc(label)}" rows="3" maxlength="10000">${esc(value)}</textarea></label>`;
     const choices = pmoLvcChoices(type);
     if (choices) return `<label>${esc(label)}<select name="${key}" aria-label="${esc(label)}">${options([{id:'',name:'—'}, ...choices], value)}</select></label>`;
     if (type === 'number') return `<label>${esc(label)}<input name="${key}" type="number" min="0" step="1" value="${esc(value)}"></label>`;
-    return field(label, key, value, type);
+    return field(label, key, value, type, key === 'practiceName');
   }).join('');
 }
 
@@ -73,13 +122,15 @@ function projectSectionRegister(project, section) {
   const title = PmoProjectRegisters[section];
   const entries = state.projectSectionEntries.filter(entry => entry.projectId === project.id && entry.section === section);
   const editable = identity.role !== 'viewer' && project.status !== 'Closed';
+  const assessment = section === 'it-closet-assessment';
   const rows = entries.map(entry => `<article class="project-record">
-    ${editable ? `<button class="text-button" data-edit-section-entry="${esc(entry.id)}">${esc(entry.name)}</button>` : `<strong>${esc(entry.name)}</strong>`}
+    ${editable || assessment ? `<button class="text-button" data-edit-section-entry="${esc(entry.id)}">${esc(entry.name)}</button>` : `<strong>${esc(entry.name)}</strong>`}
+    ${assessment && entry.assessment?.assessmentDate ? `<small>${esc(entry.assessment.assessmentDate)}</small>` : ''}
     ${entry.owner ? `<small>${esc(entry.owner)}</small>` : ''}
     ${entry.description ? `<p>${esc(entry.description)}</p>` : ''}
   </article>`).join('');
   return `<section class="panel padded" id="project-section-register" data-section="${section}" aria-labelledby="project-section-title">
-    <div class="section-heading"><h2 id="project-section-title">${title}</h2>${editable ? '<button class="primary" id="add-section-entry">＋ Add entry</button>' : ''}</div>
+    <div class="section-heading"><h2 id="project-section-title">${title}</h2>${editable ? `<button class="primary" id="add-section-entry">＋ ${assessment ? 'New assessment' : 'Add entry'}</button>` : ''}</div>
     ${section === 'lvc' ? lvcRegisterTable(entries, editable) : rows || '<p class="empty">No entries yet.</p>'}
   </section>`;
 }
@@ -101,22 +152,29 @@ function bindProjectSectionRegister() {
 
 function projectSectionEntryForm(projectId, section, entry) {
   const dialog = $('#modal');
+  const assessment = section === 'it-closet-assessment';
+  const readOnly = assessment && (identity.role === 'viewer' || state.projects.find(project => project.id === projectId)?.status === 'Closed');
+  const assessmentFields = assessment ? Object.entries(PmoClosetAssessmentGroups).map(([group, fields]) =>
+    `<fieldset class="closet-assessment-group"><legend>${esc(group)}</legend><div class="form-grid">${registerFormFields(fields, entry?.assessment, readOnly)}</div></fieldset>`).join('') : '';
   dialog.innerHTML = `<form id="project-section-entry-form">
-    <div class="modal-heading"><div><div class="eyebrow">${PmoProjectRegisters[section]}</div><h2>${entry ? 'Edit entry' : 'New entry'}</h2></div></div>
+    <div class="modal-heading"><div><div class="eyebrow">${PmoProjectRegisters[section]}</div><h2>${assessment ? readOnly ? 'View assessment' : entry ? 'Edit assessment' : 'New assessment' : entry ? 'Edit entry' : 'New entry'}</h2></div></div>
+    ${assessment ? `${assessmentFields}<p>Take still photos of each closet from multiple angles.</p>` : `
     ${field('Name', 'name', entry?.name, 'text', true)}
     ${field('Owner or contact', 'owner', entry?.owner)}
-    ${section === 'lvc' ? `<div class="form-grid">${lvcFormFields(entry)}</div>` : ''}
-    <label>Notes<textarea name="description" aria-label="Notes" rows="4" maxlength="10000">${esc(entry?.description)}</textarea></label>
+    ${section === 'lvc' ? `<div class="form-grid">${registerFormFields(PmoLvcFields, entry?.lvc)}</div>` : ''}
+    <label>Notes<textarea name="description" aria-label="Notes" rows="4" maxlength="10000">${esc(entry?.description)}</textarea></label>`}
     <p class="form-error" role="alert"></p>
-    <div class="modal-footer"><button class="button" type="button" id="cancel-section-entry">Cancel</button><button class="primary" type="submit">Save entry</button></div>
+    <div class="modal-footer"><button class="button" type="button" id="cancel-section-entry">${readOnly ? 'Close' : 'Cancel'}</button>${readOnly ? '' : `<button class="primary" type="submit">${assessment ? 'Save assessment' : 'Save entry'}</button>`}</div>
   </form>`;
   dialog.showModal();
   $('#cancel-section-entry').onclick = () => dialog.close();
+  if (readOnly) return;
   $('#project-section-entry-form').onsubmit = async event => {
     event.preventDefault();
     const form = event.currentTarget;
     const submit = form.querySelector('[type="submit"]');
-    const data = Object.fromEntries(new FormData(form));
+    const fields = Object.fromEntries(new FormData(form));
+    const data = assessment ? {assessment: fields} : fields;
     if (section === 'lvc') {
       data.lvc = {};
       for (const key of Object.keys(PmoLvcFields)) {
@@ -130,7 +188,7 @@ function projectSectionEntryForm(projectId, section, entry) {
         entry ? {...data, revision: entry.revision} : {...data, projectId, section});
       dialog.close();
       await load();
-      toast('Entry saved');
+      toast(assessment ? 'Assessment saved' : 'Entry saved');
     } catch (error) {
       form.querySelector('.form-error').textContent = error.message;
     } finally {

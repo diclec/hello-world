@@ -152,6 +152,25 @@ const server=http.createServer(async(req,res)=>{
  if(!PmoSchedule.validDate(r.reportDate))return send(400,{error:'Enter a valid report date'});
  r.name='Status report — '+r.reportDate;
  }
+ if(kind==='projectSectionEntries'&&(r.section==='it-closet-assessment'||Object.hasOwn(input,'assessment'))){
+ if(r.section!=='it-closet-assessment')return send(400,{error:'Assessment fields belong to an IT Closet Assessment'});
+ const fields=r.assessment;
+ if(!fields||typeof fields!=='object'||Array.isArray(fields))return send(400,{error:'Enter the assessment details'});
+ r.assessment={...old?.assessment};
+ for(const [key,value] of Object.entries(fields)){
+  if(!Object.hasOwn(PmoClosetAssessmentFields,key))return send(400,{error:'Unknown assessment field'});
+  const [label,type]=PmoClosetAssessmentFields[key],choices=pmoLvcChoices(type);
+  if(value===''){delete r.assessment[key];continue;}
+  const valid=choices?choices.includes(value):type==='date'?PmoSchedule.validDate(value):type==='number'?
+   (typeof value==='number'||typeof value==='string'&&/^\d+$/.test(value))&&Number.isSafeInteger(Number(value))&&Number(value)>=0:
+   typeof value==='string'&&value.length<=(type==='textarea'?10000:500)&&(type!=='email'||/^[^\s@]+@[^\s@]+$/.test(value));
+  if(!valid)return send(400,{error:'Invalid '+label});
+  r.assessment[key]=type==='number'?Number(value):value;
+ }
+ if(!r.assessment.practiceName?.trim())return send(400,{error:'Enter a practice name'});
+ r.name=[r.assessment.practiceName,r.assessment.room].filter(Boolean).join(' · ');
+ r.owner=r.assessment.assessorName||'';
+ }
  if(typeof r.name!=='string'||!r.name.trim())return send(400,{error:'A name is required'});r.name=r.name.trim().slice(0,240);
  if(kind==='resourceCatalog'){
  if(r.projectId!==undefined||r.workstreamId!==undefined)return send(400,{error:'Assign the resource separately'});
